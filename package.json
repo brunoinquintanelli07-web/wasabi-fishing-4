@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm run build"
+    "check": "npm run lint && npm run typecheck && npm run build",
+    "seed:users": "node --env-file=.env.local scripts/seed-users.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -18,6 +19,7 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
@@ -25,11 +27,13 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.188.0",
+    "bcryptjs": "^3.0.3",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "typescript": "^5"
   },
   "engines": {
     "node": "24.x"
-  }
+  },
+  "type": "module"
 }

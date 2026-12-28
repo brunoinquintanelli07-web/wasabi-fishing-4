@@ -5,7 +5,7 @@
 export const SCENES = [
   { id: "cafe-del-bosque", name: "Café del Bosque" },
   { id: "casa-del-rio", name: "Casa del Río de Wasabi" },
-  { id: "isla-epstein", name: "Isla Epstein" },
+  { id: "hotel-nirvana", name: "Hotel Nirvana — Casa de Lulú" },
 ] as const;
 
 export type SceneDefinition = (typeof SCENES)[number];

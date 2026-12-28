@@ -1,8 +1,10 @@
 :root {
-  --deep-water: #06201f;
-  --foam: #f1f7ef;
-  --wasabi: #b5d95b;
-  color-scheme: dark;
+  --wasabi: #b4c97a;
+  --nori: #17372c;
+  --ginger: #f5bdb4;
+  --rice: #f8f7f0;
+  --deep-water: #0d2a2b;
+  color-scheme: light;
 }
 
 * {
@@ -12,8 +14,19 @@
 }
 
 body {
-  background: var(--deep-water);
-  color: var(--foam);
-  font-family: system-ui, sans-serif;
+  background: var(--wasabi);
+  color: var(--nori);
+  font-family: var(--font-body), system-ui, sans-serif;
   line-height: 1.5;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ginger);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--nori);
 }

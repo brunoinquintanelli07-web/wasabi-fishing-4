@@ -1,16 +1,19 @@
 "use client";
 
 import { Sky } from "@react-three/drei";
-import { FixedCameraCanvas, type FixedCamera } from "./FixedCameraCanvas";
+import {
+  FixedCameraCanvas,
+  type FixedCamera,
+} from "@/components/three/FixedCameraCanvas";
 
 const CAMERA: FixedCamera = {
   position: [0, 1.7, 0],
-  lookAt: [0, 2.6, -20],
+  lookAt: [0, 2.2, -20],
   fov: 55,
 };
 
-/** Provisional sky and water behind the home page. */
-export default function HomeBackdrop() {
+/** Neutral sky and water, shown until a scene is modelled from its photos. */
+export default function PlaceholderScene() {
   return (
     <FixedCameraCanvas camera={CAMERA} frameloop="demand">
       <Sky sunPosition={[-40, 7, -100]} turbidity={6} rayleigh={1.6} />

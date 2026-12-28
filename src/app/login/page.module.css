@@ -1,0 +1,28 @@
+.page {
+  min-height: 100dvh;
+  padding: clamp(1.5rem, 5vw, 5rem);
+  display: grid;
+  gap: 3rem;
+  align-content: center;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(3rem, 11vw, 8.5rem);
+  line-height: 1;
+  max-width: 7ch;
+}
+
+.tagline {
+  margin-top: 1.25rem;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+@media (min-width: 56rem) {
+  .page {
+    grid-template-columns: 1fr 24rem;
+    align-items: end;
+  }
+}

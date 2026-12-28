@@ -1,44 +1,89 @@
 .page {
-  position: relative;
   min-height: 100dvh;
   display: grid;
-  align-items: end;
+  grid-template-rows: auto 1fr;
 }
 
-.backdrop {
-  position: fixed;
-  inset: 0;
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding: 1rem clamp(1.5rem, 5vw, 5rem);
+  background: var(--nori);
+  color: var(--rice);
+  font-weight: 500;
 }
 
-.content {
-  position: relative;
-  padding: clamp(1.5rem, 5vw, 4rem);
-  background: linear-gradient(transparent, rgb(6 32 31 / 0.85) 45%);
+.username {
+  font-weight: 700;
+}
+
+.signOut {
+  margin-left: auto;
+}
+
+.signOut button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0.5rem 0;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.main {
+  display: grid;
+  gap: 3rem;
+  align-content: space-between;
+  padding-top: clamp(2rem, 5vw, 4rem);
+}
+
+.title,
+.tagline,
+.heading {
+  padding-inline: clamp(1.5rem, 5vw, 5rem);
 }
 
 .title {
-  font-size: clamp(2.5rem, 9vw, 6rem);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.03em;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.75rem, 8.6vw, 8rem);
+  line-height: 1;
 }
 
 .tagline {
-  margin-top: 0.75rem;
+  margin-top: 1rem;
   font-size: 1.25rem;
+  font-weight: 500;
 }
 
 .heading {
-  margin-top: 2rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--wasabi);
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
 }
 
 .scenes {
-  margin-top: 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.5rem;
   list-style: none;
+}
+
+.scenes a {
+  display: block;
+  padding: clamp(1rem, 2.2vw, 1.75rem) clamp(1.5rem, 5vw, 5rem);
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 3.4vw, 2.75rem);
+  line-height: 1.2;
+  border-top: 2px solid var(--nori);
+}
+
+.scenes a:hover,
+.scenes a:focus-visible {
+  background: var(--ginger);
+}
+
+.scenes a:focus-visible {
+  outline-offset: -5px;
 }

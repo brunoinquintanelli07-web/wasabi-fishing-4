@@ -1,0 +1,57 @@
+.form {
+  display: grid;
+  gap: 1.25rem;
+  width: min(100%, 24rem);
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+
+.field input {
+  font: inherit;
+  font-weight: 500;
+  font-size: 1.125rem;
+  color: var(--nori);
+  background: var(--rice);
+  border: 2px solid var(--nori);
+  border-radius: 0.375rem;
+  padding: 0.75rem 0.875rem;
+}
+
+.error {
+  font-weight: 700;
+}
+
+.error:empty {
+  display: none;
+}
+
+.error:not(:empty) {
+  background: var(--ginger);
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.375rem;
+}
+
+.submit {
+  font: inherit;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  color: var(--rice);
+  background: var(--nori);
+  border: 0;
+  border-radius: 0.375rem;
+  padding: 0.875rem;
+  cursor: pointer;
+}
+
+.submit:hover {
+  background: var(--deep-water);
+}
+
+.submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}

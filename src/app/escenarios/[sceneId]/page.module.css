@@ -1,0 +1,42 @@
+.page {
+  position: fixed;
+  inset: 0;
+  background: var(--deep-water);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.back,
+.caption {
+  position: absolute;
+  left: clamp(1rem, 3vw, 2rem);
+  background: var(--wasabi);
+  border-radius: 0.375rem;
+}
+
+.back {
+  top: clamp(1rem, 3vw, 2rem);
+  padding: 0.625rem 1rem;
+  font-weight: 700;
+}
+
+.back:hover {
+  background: var(--ginger);
+}
+
+.caption {
+  bottom: clamp(1rem, 3vw, 2rem);
+  max-width: calc(100% - 2rem);
+  padding: 0.875rem 1.25rem;
+  font-weight: 500;
+}
+
+.caption h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.25rem, 3vw, 2rem);
+  line-height: 1.2;
+}
