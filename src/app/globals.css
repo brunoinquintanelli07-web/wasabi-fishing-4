@@ -1,0 +1,19 @@
+:root {
+  --deep-water: #06201f;
+  --foam: #f1f7ef;
+  --wasabi: #b5d95b;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--deep-water);
+  color: var(--foam);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}

@@ -1,0 +1,44 @@
+.page {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  align-items: end;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+}
+
+.content {
+  position: relative;
+  padding: clamp(1.5rem, 5vw, 4rem);
+  background: linear-gradient(transparent, rgb(6 32 31 / 0.85) 45%);
+}
+
+.title {
+  font-size: clamp(2.5rem, 9vw, 6rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.tagline {
+  margin-top: 0.75rem;
+  font-size: 1.25rem;
+}
+
+.heading {
+  margin-top: 2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--wasabi);
+}
+
+.scenes {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  list-style: none;
+}
