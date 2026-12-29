@@ -16,8 +16,10 @@
 ## Escenarios
 
 - `src/features/scenes/registry.ts` contiene solo metadatos. El menú lo usa sin cargar Three.js.
-- Cada escenario tendrá su carpeta en `src/features/scenes/<id>/` y se cargará bajo demanda.
-- `PlaceholderScene` ocupa el lugar de los escenarios que aún no tienen fotografías.
+- `available: false` muestra un escenario como «Pendiente» y su ruta responde 404.
+- Cada escenario tiene su carpeta en `src/features/scenes/<id>/` y se carga bajo demanda desde `SceneView`.
+- Todo se genera por código: no hay modelos ni imágenes que descargar. `layout.ts` reúne las medidas, en metros, y la cámara.
+- El agua (`PondWater`) redibuja el reflejo cada tres cuadros y las sombras se calculan una vez, porque la cámara y los objetos no se mueven. Si algo que proyecta sombra empieza a moverse, hay que cambiarlo en `world.ts`.
 - Todos usan `FixedCameraCanvas`, que fija la cámara en primera persona.
 - Los elementos sin referencia fotográfica se modelan como provisionales, en componentes separados y fáciles de reemplazar.
 

@@ -34,6 +34,9 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 - [x] 3. Base de datos y persistencia
 - [x] 4. Menú y selección de escenarios
 - [ ] 5. Escenarios 3D a partir de fotografías
+  - [x] Café del Bosque
+  - [ ] Casa del Río de Wasabi
+  - [ ] Hotel Nirvana — Casa de Lulú
 - [ ] 6. Optimización, pruebas y despliegue
 
 Las mecánicas de pesca quedan fuera de esta fase.

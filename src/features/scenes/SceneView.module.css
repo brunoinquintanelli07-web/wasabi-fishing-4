@@ -1,0 +1,8 @@
+.loading {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--rice);
+  font-weight: 700;
+  font-size: 1.25rem;
+}

@@ -22,20 +22,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ScenePage({ params }: Props) {
   await requirePlayer();
   const scene = await findScene(params);
-  if (!scene) notFound();
+  if (!scene?.available) notFound();
 
   return (
     <main className={styles.page}>
-      <div className={styles.canvas} aria-hidden="true">
-        <SceneView />
+      <div className={styles.canvas}>
+        <SceneView sceneId={scene.id} />
       </div>
       <Link href="/" className={styles.back}>
         Volver al menú
       </Link>
-      <div className={styles.caption}>
-        <h1>{scene.name}</h1>
-        <p>Escenario en construcción</p>
-      </div>
+      <h1 className={styles.name}>{scene.name}</h1>
     </main>
   );
 }

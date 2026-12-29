@@ -32,7 +32,16 @@ export default async function MenuPage() {
           <ul className={styles.scenes}>
             {SCENES.map((scene) => (
               <li key={scene.id}>
-                <Link href={`/escenarios/${scene.id}`}>{scene.name}</Link>
+                {scene.available ? (
+                  <Link href={`/escenarios/${scene.id}`} className={styles.scene}>
+                    {scene.name}
+                  </Link>
+                ) : (
+                  <p className={`${styles.scene} ${styles.pending}`}>
+                    {scene.name}
+                    <span className={styles.status}>Pendiente</span>
+                  </p>
+                )}
               </li>
             ))}
           </ul>
