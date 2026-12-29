@@ -5,13 +5,14 @@
 | Ruta | Contenido |
 | --- | --- |
 | `src/app/` | Rutas, layouts y estilos globales. Sin lógica de juego. |
-| `src/features/<dominio>/` | Código de un dominio: `auth`, `players`, `scenes` y `scoreboard`. |
+| `src/features/<dominio>/` | Código de un dominio: `auth`, `game`, `players`, `scenes` y `scoreboard`. |
 | `src/components/` | Piezas de interfaz compartidas. |
 | `src/components/three/` | Piezas 3D compartidas entre escenarios. |
 | `src/lib/supabase/` | Cliente de Supabase, solo para el servidor. |
 | `src/proxy.ts` | Renueva la sesión y redirige a `/login`. |
 | `supabase/migrations/` | Esquema de la base de datos. |
-| `scripts/seed-users.ts` | Crea los usuarios. |
+| `scripts/` | `npm run setup`: migraciones y usuarios. |
+| `tests/` | Reglas del juego, con el runner de Node. |
 | `src/config.ts` | Constantes del juego. |
 
 ## Escenarios
@@ -20,16 +21,26 @@
 - `available: false` muestra un escenario como «Pendiente» y su ruta responde 404.
 - Cada escenario tiene su carpeta en `src/features/scenes/<id>/` y se carga bajo demanda desde `SceneView`.
 - Todo se genera por código: no hay modelos ni imágenes que descargar. `layout.ts` reúne las medidas, en metros, y la cámara.
-- El agua (`PondWater`) redibuja el reflejo cada tres cuadros y las sombras se calculan una vez, porque la cámara y los objetos no se mueven. Si algo que proyecta sombra empieza a moverse, hay que cambiarlo en `world.ts`.
-- Todos usan `FixedCameraCanvas`, que fija la cámara en primera persona.
+- El agua (`PondWater`) redibuja el reflejo cada dos cuadros si la cámara se mueve y cada tres si no. Las sombras se calculan una vez, porque los objetos no se mueven. Si algo que proyecta sombra empieza a moverse, hay que cambiarlo en `world.ts`.
+- `layout.ts` no importa Three.js: el servidor lo usa para comprobar desde dónde y hacia dónde se lanza.
+- Cada escenario entrega una `SceneDefinition` a `Game`, que aporta cámara, controles, caña, HUD y paneles.
 - Los elementos sin referencia fotográfica se modelan como provisionales, en componentes separados y fáciles de reemplazar.
+
+## Juego
+
+- `src/features/game/catalog.ts` reúne especies, carnadas y cañas con todos los números de balance.
+- `bite.ts` sortea en el servidor qué pica. El navegador no conoce la especie hasta terminar la pelea.
+- `fight.ts` simula la pelea con pasos fijos y una semilla. El navegador la juega y envía solo en qué pasos recogió; el servidor la repite y decide. Por eso ahí solo se usan `+ - * /`.
+- `service.ts` valida cada acción de `POST /api/game/<acción>` y aplica el resultado con una función de Postgres, en una sola transacción.
+- `client/session.ts` lleva el estado de la pesca; `client/Rig.ts` lo muestra con brazos, caña, línea y pez.
+- Cada lanzamiento gasta una carnada. La miga de pan es ilimitada, así nadie queda sin poder pescar.
 
 ## Ranking y capturas
 
 - `src/features/scoreboard/` contiene las consultas y las listas. Las páginas `/ranking` y `/historial` y el panel del juego usan las mismas.
-- `ScoreboardPanel` se abre sobre la escena con P o con el botón, sin desmontar el juego. Pide datos nuevos a `/api/scoreboard` en cada apertura.
+- `ScoreboardPanel` se muestra sobre la escena con P o con el botón, sin desmontar el juego. Pide datos nuevos a `/api/scoreboard` en cada apertura.
 - Los empates comparten posición. Un jugador con 0 puntos no tiene posición.
-- `species.illustration` es una ruta dentro de `public/`. Sin ilustración se muestra una silueta provisional.
+- `species.illustration` es una ruta dentro de `public/`.
 
 ## Autenticación
 
@@ -41,14 +52,13 @@
 
 ## Datos
 
-- `profiles` guarda identificador, nombre de usuario y puntos (0 al inicio).
-- `species` guarda las especies y `catches` una fila por captura: jugador, especie, escenario, peso, puntos y fecha.
-- Un trigger suma los puntos al perfil en la misma transacción que guarda la captura. No sumar puntos por otro camino.
-- Row Level Security permite a cada jugador leer todos los perfiles, especies y capturas. Ningún jugador puede escribir: el navegador nunca decide puntos ni pesos.
-- Las capturas solo se insertan con `service_role`. La pesca necesitará una acción del servidor que las valide, y la clave secreta en Vercel.
-- Inventario y estadísticas serán tablas nuevas que referencien `profiles.id`.
+- `profiles` guarda usuario, monedas, puntos, caña y carnada en uso. `player_rods` y `player_baits` guardan lo que tiene cada uno.
+- `catches` guarda una fila por captura. El inventario son las filas sin `sold_at`.
+- Vender suma las mismas monedas y puntos. Los puntos nunca se restan.
+- `casts` guarda el lanzamiento en curso de cada jugador, uno solo. Los jugadores no pueden leerlo.
+- Row Level Security permite leer perfiles, especies y capturas de todos, y solo el equipo propio. Nadie puede escribir: las funciones son exclusivas de `service_role`.
 
 ## Seguridad
 
 - El repositorio es público. No incluir contraseñas, nombres de usuario, claves ni fotografías privadas.
-- `SUPABASE_SECRET_KEY` omite Row Level Security. Por ahora solo la usa el script local.
+- `SUPABASE_SECRET_KEY` omite Row Level Security. Solo la usan `src/lib/supabase/admin.ts`, en el servidor, y los scripts locales.

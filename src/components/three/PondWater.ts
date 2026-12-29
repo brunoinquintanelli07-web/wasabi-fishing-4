@@ -1,5 +1,15 @@
-import { Color, PlaneGeometry, Vector2, Vector3, type IUniform } from "three";
+import {
+  Color,
+  Matrix4,
+  PlaneGeometry,
+  Vector3,
+  Vector4,
+  type IUniform,
+} from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+
+/** Splashes that can spread at the same time. */
+const RINGS = 5;
 
 const SHADER = {
   name: "PondWater",
@@ -10,7 +20,8 @@ const SHADER = {
     textureMatrix: { value: null },
     time: { value: 0 },
     sun: { value: new Vector3(0, 1, 0) },
-    heading: { value: new Vector2(0, 1) },
+    // x, z, start time and strength of each splash.
+    rings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, -99, 0)) },
     sunColor: { value: new Color("#ffe2b0") },
   } as Record<string, IUniform>,
   vertexShader: /* glsl */ `
@@ -25,9 +36,10 @@ const SHADER = {
     }
   `,
   fragmentShader: /* glsl */ `
+    #define RINGS ${RINGS}
     uniform sampler2D tDiffuse;
     uniform vec3 color, sun, sunColor;
-    uniform vec2 heading;
+    uniform vec4 rings[RINGS];
     uniform float time;
     varying vec4 vProjected;
     varying vec3 vWorld;
@@ -56,19 +68,29 @@ const SHADER = {
       float distance = length(toEye);
       vec3 view = toEye / distance;
 
-      // Axes of the view: ripples run across it, as wavelets seen from a dock.
-      vec2 p = vec2(dot(vWorld.xz, vec2(-heading.y, heading.x)), dot(vWorld.xz, heading));
+      vec2 p = vWorld.xz;
       // Calm and rippled patches drift slowly across the pond.
       float patches = smoothstep(-0.35, 0.45, noised(p * 0.09 + time * 0.012).x);
-      vec2 slope = 0.22 * noised(p * vec2(0.45, 1.1) + vec2(time * 0.08, time * 0.14)).yz;
-      slope += 0.36 * noised(p * vec2(1.1, 3.6) + vec2(-time * 0.13, time * 0.34)).yz;
-      slope += 0.42 * noised(p * vec2(2.6, 9.5) + vec2(time * 0.27, -time * 0.62)).yz
+      vec2 slope = 0.22 * noised(p * vec2(0.6, 0.85) + vec2(time * 0.08, time * 0.14)).yz;
+      slope += 0.36 * noised(p * vec2(1.7, 2.5) + vec2(-time * 0.13, time * 0.34)).yz;
+      slope += 0.42 * noised(p * vec2(4.3, 6.4) + vec2(time * 0.27, -time * 0.62)).yz
         * smoothstep(34.0, 5.0, distance);
       slope *= mix(0.03, 0.105, patches);
+      for (int i = 0; i < RINGS; i++) {
+        float age = time - rings[i].z;
+        if (age > 3.5) continue;
+        vec2 away = p - rings[i].xy;
+        float radius = length(away) + 0.0001;
+        float front = radius - age * 0.75;
+        float wave = sin(front * 22.0) * exp(-front * front * 9.0) * (1.0 - age / 3.5);
+        slope += away / radius * wave * rings[i].w * 0.3;
+      }
       vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
       vec2 uv = vProjected.xy / vProjected.w;
-      vec2 offset = slope * vec2(0.12, 0.62) * mix(1.0, 0.45, smoothstep(5.0, 40.0, distance));
+      vec2 ahead = -normalize(view.xz + 0.0001);
+      vec2 seen = vec2(dot(slope, vec2(-ahead.y, ahead.x)), dot(slope, ahead));
+      vec2 offset = seen * vec2(0.12, 0.62) * mix(1.0, 0.45, smoothstep(5.0, 40.0, distance));
       // Ripples too small to draw stretch the reflection vertically.
       float blur = 0.0025 + 0.0045 * patches;
       vec3 reflection = vec3(0.0);
@@ -95,18 +117,14 @@ interface PondWaterOptions {
   size: number;
   color: string;
   sunDirection: Vector3;
-  /** Horizontal direction in which the camera looks. */
-  heading: Vector2;
   /** Side of the reflection texture, in pixels. */
   resolution: number;
-  /** Redraw the reflection once every this many frames. */
-  interval: number;
 }
 
 /**
- * Still water with planar reflections. The camera never moves, so the reflected
- * image barely changes: it is redrawn only every few frames, while the ripples
- * animate on every frame.
+ * Still water with planar reflections. The reflected image is redrawn only every
+ * few frames, more often while the camera moves. It keeps the projection it was
+ * drawn with, so it stays in place in between. Ripples animate on every frame.
  */
 export class PondWater extends Reflector {
   constructor(options: PondWaterOptions) {
@@ -121,9 +139,8 @@ export class PondWater extends Reflector {
     this.rotation.x = -Math.PI / 2;
     this.uniforms.sun.value.copy(options.sunDirection).normalize();
 
-    this.uniforms.heading.value.copy(options.heading).normalize();
-
     const drawReflection = this.onBeforeRender;
+    const lastView = new Matrix4();
     let frame = 0;
     let lastAspect = 0;
     this.onBeforeRender = (...args) => {
@@ -131,7 +148,10 @@ export class PondWater extends Reflector {
       const aspect = camera.projectionMatrix.elements[0];
       const resized = aspect !== lastAspect;
       lastAspect = aspect;
-      if (frame++ % options.interval === 0 || resized) {
+      const interval = lastView.equals(camera.matrixWorld) ? 3 : 2;
+      lastView.copy(camera.matrixWorld);
+      if (++frame >= interval || resized) {
+        frame = 0;
         drawReflection.apply(this, args);
       }
     };
@@ -144,5 +164,12 @@ export class PondWater extends Reflector {
 
   update(time: number) {
     this.uniforms.time.value = time;
+  }
+
+  /** Starts rings that spread from a point of the surface. */
+  splash(x: number, z: number, strength: number) {
+    const rings = this.uniforms.rings.value as Vector4[];
+    const oldest = rings.reduce((a, b) => (b.z < a.z ? b : a));
+    oldest.set(x, z, this.uniforms.time.value, strength);
   }
 }

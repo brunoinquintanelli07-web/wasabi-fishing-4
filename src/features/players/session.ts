@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 export interface Player {
   id: string;
   username: string;
+  /** Permanent: earned by selling fish, never spent. */
   points: number;
+  coins: number;
 }
 
 /** The signed-in player, or null. A session without a profile does not count. */
@@ -17,7 +19,7 @@ export const getPlayer = cache(async (): Promise<Player | null> => {
 
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, points")
+    .select("id, username, points, coins")
     .eq("id", auth.claims.sub)
     .maybeSingle<Player>();
   if (error) throw new Error(`Could not load the profile: ${error.message}`);

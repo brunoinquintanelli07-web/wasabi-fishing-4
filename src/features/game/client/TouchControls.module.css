@@ -1,0 +1,58 @@
+.touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .touch {
+    --edge: clamp(0.75rem, 2.5vw, 1.5rem);
+    position: absolute;
+    z-index: 2;
+    inset: auto var(--edge) var(--edge);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+.stick,
+.action {
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+}
+
+.stick {
+  display: grid;
+  place-items: center;
+  width: 8rem;
+  height: 8rem;
+  background: rgb(23 55 44 / 45%);
+  border: 2px solid rgb(248 247 240 / 55%);
+}
+
+.stick span {
+  width: 3.5rem;
+  height: 3.5rem;
+  background: var(--wasabi);
+  border-radius: 50%;
+}
+
+.action {
+  width: 7rem;
+  height: 7rem;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: var(--nori);
+  background: var(--wasabi);
+  border: 0;
+}
+
+.action:active,
+.action[data-urgent] {
+  background: var(--ginger);
+}

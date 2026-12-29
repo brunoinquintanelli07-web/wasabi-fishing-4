@@ -1,0 +1,367 @@
+import { Vector3 } from "three";
+import { BAITS, findBait, findRod } from "../catalog";
+import {
+  isTooStrong,
+  startFight,
+  stepFight,
+  TICKS_PER_SECOND,
+  type Fight,
+  type FightResult,
+} from "../fight";
+import type { GameState, StoredFish } from "../types";
+import { act, RequestError } from "./api";
+
+export type Phase =
+  | "ready"
+  | "charging"
+  | "casting"
+  | "waiting"
+  | "bite"
+  | "hooking"
+  | "fighting"
+  | "finishing"
+  | "caught";
+
+export type Panel = "ranking" | "shop" | null;
+
+/** What React shows. Values that change on every frame live in the session. */
+export interface View {
+  phase: Phase;
+  game: GameState;
+  panel: Panel;
+  message: { text: string; bad: boolean } | null;
+  caught: StoredFish | null;
+  /** A purchase, a sale or a change of equipment is being saved. */
+  busy: boolean;
+  signedOut: boolean;
+}
+
+/** The part of a scene that the game needs to know. */
+export interface Place {
+  id: string;
+  isOnDock: (x: number, z: number) => boolean;
+  isFishable: (x: number, z: number) => boolean;
+}
+
+const SHORTEST_CAST = 3.5;
+const CHARGE_SECONDS = 1.25;
+const FLIGHT_SECONDS = 1;
+const MESSAGE_MS = 4500;
+
+const ENDINGS: Record<Exclude<FightResult, "landed">, string> = {
+  snapped: "Se cortó la tanza. Soltá cuando la tensión llegue al rojo.",
+  shaken: "Se desenganchó. No dejes la línea floja tanto tiempo.",
+  spooled: "Se llevó toda la línea. Hace falta una caña más fuerte.",
+};
+
+/**
+ * One player's fishing: from charging the cast to storing the fish. The server
+ * decides what bites and checks every fight; this class plays it.
+ */
+export class FishingSession {
+  private view: View;
+  private listeners = new Set<() => void>();
+  private messageTimer = 0;
+  private castId = "";
+  private toggles: number[] = [];
+  private lag = 0;
+  private casts = 0;
+
+  /** Where the player stands and looks. The camera writes them. */
+  readonly player = new Vector3();
+  readonly heading = new Vector3(0, 0, -1);
+
+  power = 0;
+  private chargeTime = 0;
+  /** Seconds since the current phase began. */
+  phaseTime = 0;
+  readonly target = new Vector3();
+  biteIn = Infinity;
+  private strikeFor = 0;
+  fight: Fight | null = null;
+  reeling = false;
+
+  readonly place: Place;
+
+  constructor(place: Place, game: GameState) {
+    this.place = place;
+    this.view = {
+      phase: "ready", game, panel: null, message: null, caught: null,
+      busy: false, signedOut: false,
+    };
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  getView = () => this.view;
+
+  private set(changes: Partial<View>) {
+    if (changes.phase && changes.phase !== this.view.phase) this.phaseTime = 0;
+    this.view = { ...this.view, ...changes };
+    for (const listener of this.listeners) listener();
+  }
+
+  private say(text: string, bad = false) {
+    window.clearTimeout(this.messageTimer);
+    this.set({ message: { text, bad } });
+    this.messageTimer = window.setTimeout(() => this.set({ message: null }), MESSAGE_MS);
+  }
+
+  private fail(error: unknown) {
+    const known = error instanceof RequestError;
+    if (!known) console.error(error);
+    this.set({ signedOut: known && error.signedOut });
+    this.say(known ? error.message : "Algo falló. Probá de nuevo.", true);
+  }
+
+  get rod() {
+    return findRod(this.view.game.rodId)!;
+  }
+
+  /** The line is in the water, so the player stays where they are. */
+  get isAnchored() {
+    return !["ready", "charging", "caught"].includes(this.view.phase);
+  }
+
+  openPanel(panel: Panel) {
+    this.release();
+    if (this.view.phase === "charging") this.set({ phase: "ready" });
+    this.set({ panel: this.view.panel === panel ? null : panel });
+  }
+
+  // --- The action button: hold to charge and to reel, press to strike ---------
+
+  press() {
+    const { phase, panel } = this.view;
+    if (panel) return;
+    if (phase === "ready") {
+      if (!this.place.isOnDock(this.player.x, this.player.z)) {
+        this.say("Solo se puede pescar desde el muelle.", true);
+        return;
+      }
+      this.chargeTime = 0;
+      this.power = 0;
+      this.set({ phase: "charging", message: null });
+    } else if (phase === "waiting") {
+      this.casts++;
+      this.set({ phase: "ready" });
+      this.say("Recogiste antes del pique.");
+    } else if (phase === "bite") {
+      void this.strike();
+    } else if (phase === "fighting") {
+      this.setReeling(true);
+    } else if (phase === "caught" && this.phaseTime > 0.8) {
+      this.set({ phase: "ready", caught: null });
+    }
+  }
+
+  release() {
+    if (this.view.phase === "charging" && !this.view.panel) void this.cast();
+    this.setReeling(false);
+  }
+
+  private setReeling(reeling: boolean) {
+    if (this.reeling === reeling) return;
+    this.reeling = reeling;
+  }
+
+  // --- Phases ---------------------------------------------------------------
+
+  /** Point of the water where the line falls with the current power. */
+  aim(): Vector3 {
+    const reach = this.rod.reach;
+    const distance = SHORTEST_CAST + (reach - SHORTEST_CAST) * this.power;
+    return this.target.copy(this.player).addScaledVector(this.heading, distance).setY(0);
+  }
+
+  private async cast() {
+    const { x, z } = this.aim();
+    if (!this.place.isFishable(x, z)) {
+      this.set({ phase: "ready" });
+      this.say("Ahí no hay agua. Apuntá a la laguna.", true);
+      return;
+    }
+    const cast = ++this.casts;
+    this.biteIn = Infinity;
+    this.set({ phase: "casting" });
+    try {
+      const { castId, delay, window: strikeFor, state } = await act("cast", {
+        sceneId: this.place.id,
+        from: [this.player.x, this.player.z],
+        to: [x, z],
+      });
+      const ranOut = state.baitId !== this.view.game.baitId;
+      this.set({ game: state });
+      if (cast !== this.casts) return;
+      this.castId = castId;
+      this.biteIn = delay / 1000;
+      this.strikeFor = strikeFor / 1000;
+      if (ranOut) this.say("Era la última. Seguís con miga de pan.");
+    } catch (error) {
+      if (cast !== this.casts) return;
+      this.casts++;
+      this.set({ phase: "ready" });
+      this.fail(error);
+    }
+  }
+
+  private async strike() {
+    const cast = this.casts;
+    this.set({ phase: "hooking" });
+    try {
+      const { fight } = await act("hook", { castId: this.castId });
+      if (cast !== this.casts) return;
+      if (!fight) {
+        this.escape("Clavaste tarde y se fue.");
+        return;
+      }
+      this.fight = startFight(fight);
+      this.toggles = [];
+      this.lag = 0;
+      this.reeling = false;
+      this.set({ phase: "fighting" });
+    } catch (error) {
+      this.set({ phase: "ready" });
+      this.fail(error);
+    }
+  }
+
+  private escape(text: string) {
+    this.casts++;
+    this.fight = null;
+    this.set({ phase: "ready" });
+    this.say(text, true);
+  }
+
+  private async finish() {
+    this.set({ phase: "finishing" });
+    const input = { castId: this.castId, toggles: this.toggles };
+    try {
+      // Safe to repeat: a cast stores one fish at most.
+      const { result, fish, state } = await act("finish", input).catch((error) => {
+        if (error instanceof RequestError && error.signedOut) throw error;
+        return new Promise((resolve) => setTimeout(resolve, 1200)).then(() => act("finish", input));
+      });
+      const tooStrong = this.fight && isTooStrong(this.fight.setup);
+      this.fight = null;
+      this.casts++;
+      this.set({ game: state, phase: fish ? "caught" : "ready", caught: fish });
+      if (!fish && result !== "landed") {
+        this.say(
+          result === "snapped" && tooStrong
+            ? "Se cortó la tanza. Ese pez pide una caña más resistente."
+            : ENDINGS[result],
+          true,
+        );
+      }
+    } catch (error) {
+      this.fight = null;
+      this.casts++;
+      this.set({ phase: "ready" });
+      this.fail(error);
+    }
+  }
+
+  /** Advances the game. Called on every frame. */
+  update(delta: number) {
+    this.phaseTime += delta;
+    const { phase } = this.view;
+
+    if (phase === "charging") {
+      this.chargeTime += delta;
+      // Goes up and down while the button is held.
+      const cycle = (this.chargeTime / CHARGE_SECONDS) % 2;
+      this.power = cycle < 1 ? cycle : 2 - cycle;
+      this.aim();
+    } else if (phase === "casting" || phase === "waiting") {
+      this.biteIn -= delta;
+      if (phase === "casting" && this.phaseTime > FLIGHT_SECONDS && this.biteIn < Infinity) {
+        this.set({ phase: "waiting" });
+      } else if (phase === "waiting" && this.biteIn <= 0) {
+        navigator.vibrate?.([120, 60, 120]);
+        this.set({ phase: "bite" });
+      }
+    } else if (phase === "bite" && this.phaseTime > this.strikeFor) {
+      this.escape("Se comió la carnada y se fue. Clavá apenas se hunda la boya.");
+    } else if (phase === "fighting" && this.fight && !this.view.panel) {
+      // An open panel or a hidden tab pauses the fight instead of losing it.
+      this.lag = Math.min(0.2, this.lag + delta);
+      while (this.lag >= 1 / TICKS_PER_SECOND && !this.fight.result) {
+        this.lag -= 1 / TICKS_PER_SECOND;
+        const wasReeling = this.toggles.length % 2 === 1;
+        if (this.reeling !== wasReeling) this.toggles.push(this.fight.tick);
+        stepFight(this.fight, this.reeling);
+      }
+      if (this.fight.result) void this.finish();
+    }
+  }
+
+  // --- Shop and equipment -----------------------------------------------------
+
+  private async change(request: () => Promise<{ state: GameState }>, done?: string) {
+    if (this.view.busy) return;
+    this.set({ busy: true });
+    try {
+      this.set({ game: (await request()).state });
+      if (done) this.say(done);
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.set({ busy: false });
+    }
+  }
+
+  /** Equipment cannot change while the line is out. */
+  private get isBusyFishing() {
+    if (!this.isAnchored) return false;
+    this.say("Primero recogé la línea.", true);
+    return true;
+  }
+
+  sell(ids?: number[]) {
+    return this.change(async () => {
+      const { earned, state } = await act("sell", { ids });
+      this.say(`Vendido: +${earned} Wasabi Coins y +${earned} puntos.`);
+      return { state };
+    });
+  }
+
+  buyBait(baitId: string) {
+    const bait = findBait(baitId)!;
+    return this.change(() => act("buy-bait", { baitId }), `Compraste ${bait.pack} de ${bait.name.toLowerCase()}.`);
+  }
+
+  buyRod(rodId: string) {
+    if (this.isBusyFishing) return;
+    return this.change(() => act("buy-rod", { rodId }), `${findRod(rodId)!.name}: comprada y en tus manos.`);
+  }
+
+  equipRod(rodId: string) {
+    if (this.isBusyFishing) return;
+    return this.change(() => act("equip-rod", { rodId }));
+  }
+
+  equipBait(baitId: string) {
+    if (this.isBusyFishing) return;
+    return this.change(() => act("equip-bait", { baitId }), `Carnada: ${findBait(baitId)!.name}.`);
+  }
+
+  /** Moves on to the next bait that the player has. */
+  nextBait() {
+    const { baitId, baits } = this.view.game;
+    const owned = BAITS.filter((bait) => "unlimited" in bait || (baits[bait.id] ?? 0) > 0);
+    const index = owned.findIndex((bait) => bait.id === baitId);
+    const next = owned[(index + 1) % owned.length];
+    if (next.id === baitId) this.say("No tenés otra carnada. Comprá en la tienda.");
+    else void this.equipBait(next.id);
+  }
+
+  dispose() {
+    window.clearTimeout(this.messageTimer);
+    this.casts++;
+  }
+}

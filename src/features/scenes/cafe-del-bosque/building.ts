@@ -472,6 +472,12 @@ export function createBuilding(materials: Materials): Group {
         along: "x", from: wing.inner, to: wing.corner[0], bottom: -0.8,
         top: 2.65, plane: -0.5, facing: 1,
       });
+      black(
+        [wing.corner[0] - wing.inner + 0.1, 3.5, 0.1],
+        [(wing.inner + wing.corner[0]) / 2, 0.95, -0.56],
+        undefined,
+        "#0d0c0c",
+      );
     }
 
     // Post that holds the canopy

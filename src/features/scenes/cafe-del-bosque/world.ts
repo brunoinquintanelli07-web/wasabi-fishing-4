@@ -4,7 +4,6 @@ import {
   HemisphereLight,
   PMREMGenerator,
   Scene,
-  Vector2,
   type Texture,
   type WebGLRenderer,
 } from "three";
@@ -12,8 +11,8 @@ import { PondWater } from "@/components/three/PondWater";
 import { createSky } from "@/components/three/sky";
 import { createBuilding } from "./building";
 import { createDock } from "./dock";
-import { CAMERA, SUN } from "./layout";
 import { createMaterials } from "./materials";
+import { SUN } from "./sun";
 import { createTerrain } from "./terrain";
 import { createVegetation } from "./vegetation";
 
@@ -21,6 +20,7 @@ export interface World {
   root: Group;
   environment: Texture;
   update: (time: number) => void;
+  splash: (x: number, z: number, strength: number) => void;
 }
 
 function createSun(): DirectionalLight {
@@ -52,12 +52,7 @@ export function createWorld(renderer: WebGLRenderer): World {
     size: 110,
     color: "#37361a",
     sunDirection: SUN,
-    heading: new Vector2(
-      CAMERA.lookAt[0] - CAMERA.position[0],
-      CAMERA.lookAt[2] - CAMERA.position[2],
-    ),
     resolution: 1024,
-    interval: 3,
   });
   water.position.set(4, 0, 12);
 
@@ -83,5 +78,6 @@ export function createWorld(renderer: WebGLRenderer): World {
       time.value = seconds;
       water.update(seconds);
     },
+    splash: (x, z, strength) => water.splash(x, z, strength),
   };
 }

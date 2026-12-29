@@ -1,0 +1,10 @@
+.game,
+.surface {
+  position: absolute;
+  inset: 0;
+}
+
+/* Dragging looks around instead of scrolling. */
+.surface {
+  touch-action: none;
+}

@@ -1,0 +1,39 @@
+.panel {
+  --edge: clamp(0.75rem, 2.5vw, 1.5rem);
+  --row-space: 0.35rem;
+  position: absolute;
+  z-index: 3;
+  top: var(--edge);
+  right: var(--edge);
+  width: min(29rem, 100% - 2 * var(--edge));
+  max-height: calc(100% - 2 * var(--edge));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nori) transparent;
+  padding: 1.25rem 1.5rem;
+  color: var(--nori);
+  background: var(--wasabi);
+  border-radius: 0.375rem;
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.close {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  float: right;
+  min-height: 2.75rem;
+  margin: -0.5rem -0.75rem 0 0.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--rice);
+  background: var(--nori);
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}

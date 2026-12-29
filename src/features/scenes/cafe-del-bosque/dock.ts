@@ -1,7 +1,7 @@
 import { Mesh, Vector3 } from "three";
 import { GeometryBatch } from "@/components/three/GeometryBatch";
 import { createRandom } from "@/components/three/noise";
-import { DOCK } from "./layout";
+import { DOCK, OBSTACLES } from "./layout";
 import type { Materials } from "./materials";
 
 const PLANKS = ["#7f756c", "#6b625a", "#8f847a", "#5f5750", "#776c63", "#887c74"];
@@ -137,6 +137,18 @@ export function createDock(materials: Materials): Mesh {
       });
     });
   }
+
+  // Tackle box and bucket on the platform. OBSTACLES keeps players off them.
+  const floor = platform.height;
+  const [box, bucket] = OBSTACLES;
+  const turn: [number, number, number] = [0, -0.35, 0];
+  batch.box({ size: [0.52, 0.26, 0.32], position: [box.x, floor + 0.13, box.z], rotation: turn, color: "#3f5a48", grain: "x" });
+  batch.box({ size: [0.55, 0.06, 0.35], position: [box.x, floor + 0.29, box.z], rotation: turn, color: "#2f4537", grain: "x" });
+  batch.box({ size: [0.16, 0.03, 0.03], position: [box.x, floor + 0.345, box.z], rotation: turn, color: "#1d1d1d" });
+  const wall = [0, 0.28].map((y) => new Vector3(bucket.x, floor + y, bucket.z));
+  batch.tube(wall, 0.12, 0.155, 18, "#8d979b");
+  batch.tube([wall[1], wall[1].clone().setY(floor + 0.27)], 0.16, 0.16, 18, "#6f797d");
+  batch.tube([wall[0], wall[0].clone().setY(floor + 0.24)], 0.12, 0.146, 18, "#26302c", { capped: true });
 
   // Picket fence on the right bank
   for (let x = 11.9; x < 19; x += 0.21) {

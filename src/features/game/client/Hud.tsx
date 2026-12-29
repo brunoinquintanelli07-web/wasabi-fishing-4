@@ -1,0 +1,216 @@
+import Link from "next/link";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { FishIllustration } from "@/features/scoreboard/FishIllustration";
+import { formatWeight } from "@/features/scoreboard/format";
+import { findBait, findRod, findSpecies, illustrationOf } from "../catalog";
+import styles from "./Hud.module.css";
+import type { FishingSession, Phase, View } from "./session";
+
+const number = new Intl.NumberFormat("es-UY");
+const metres = new Intl.NumberFormat("es-UY", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/** What to do next, for mouse and for touch. */
+const HINTS: Partial<Record<Phase, [mouse: string, touch: string]>> = {
+  ready: ["Mantené el clic para cargar el lanzamiento", "Mantené Lanzar para cargar"],
+  charging: ["Soltá para lanzar", "Soltá para lanzar"],
+  waiting: ["Esperá a que se hunda la boya", "Esperá a que se hunda la boya"],
+  bite: ["¡Picó! Hacé clic", "¡Picó! Tocá Clavar"],
+  fighting: ["Mantené el clic para recoger. Soltá si llega al rojo", "Mantené Recoger. Soltá si llega al rojo"],
+};
+
+interface HudProps {
+  view: View;
+  session: FishingSession;
+  surface: RefObject<HTMLDivElement | null>;
+  onToggle: (panel: "ranking" | "shop") => void;
+}
+
+export function Hud({ view, session, surface, onToggle }: HudProps) {
+  const { phase, game, message, caught, panel } = view;
+  const isFree = useIsMouseFree(surface);
+  const rod = findRod(game.rodId)!;
+  const bait = findBait(game.baitId)!;
+  const hint = HINTS[phase];
+
+  return (
+    <div className={styles.hud}>
+      <div className={styles.top}>
+        <Link href="/" className={styles.button}>
+          Salir
+        </Link>
+        <dl className={styles.wallet}>
+          <div>
+            <dt>Wasabi Coins</dt>
+            <dd data-testid="coins">{number.format(game.coins)}</dd>
+          </div>
+          <div>
+            <dt>Puntos</dt>
+            <dd data-testid="points">{number.format(game.points)}</dd>
+          </div>
+        </dl>
+        <div className={styles.buttons}>
+          <button type="button" className={styles.button} aria-keyshortcuts="T" onClick={() => onToggle("shop")}>
+            Tienda <kbd>T</kbd>
+          </button>
+          <button type="button" className={styles.button} aria-keyshortcuts="P" onClick={() => onToggle("ranking")}>
+            Ranking <kbd>P</kbd>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" className={styles.gear} aria-keyshortcuts="Q" aria-label={`Cambiar carnada. Caña: ${rod.name}. Carnada: ${bait.name}`} onClick={() => session.nextBait()}>
+        <span className={styles.rod}>{rod.name}</span>
+        <span>
+          <i style={{ background: bait.color }} />
+          {bait.name}
+          {!bait.unlimited && ` × ${game.baits[game.baitId] ?? 0}`} <kbd>Q</kbd>
+        </span>
+      </button>
+
+      {phase !== "caught" && !panel && <span className={styles.sight} aria-hidden="true" />}
+
+      <div className={styles.bottom}>
+        {message && (
+          <p className={styles.message} data-bad={message.bad || undefined} role="status">
+            {message.text}
+          </p>
+        )}
+        {phase === "charging" && <PowerBar session={session} />}
+        {phase === "fighting" && <TensionBar session={session} />}
+        {hint && !message && !panel && (
+          <p className={styles.hint} data-urgent={phase === "bite" || undefined}>
+            <span className={styles.forMouse}>{hint[0]}</span>
+            <span className={styles.forTouch}>{hint[1]}</span>
+          </p>
+        )}
+      </div>
+
+      {phase === "caught" && caught && <CaughtCard fish={caught} />}
+
+      {isFree && !panel && phase !== "caught" && (
+        <p className={styles.start}>
+          <strong>Hacé clic para jugar</strong>
+          <span>WASD para caminar, el mouse para mirar y el clic para pescar</span>
+          <span>Sin mouse: flechas para mirar y Espacio para pescar</span>
+        </p>
+      )}
+
+      {view.signedOut && (
+        <p className={styles.start} role="alert">
+          <strong>Tu sesión terminó</strong>
+          <Link href="/login" className={styles.button}>Volver a entrar</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** True while a mouse player still has to click the scene. */
+function useIsMouseFree(surface: RefObject<HTMLDivElement | null>) {
+  const [isFree, setIsFree] = useState(
+    () => !window.matchMedia("(pointer: coarse)").matches,
+  );
+  useEffect(() => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    const onLock = () => setIsFree(document.pointerLockElement !== surface.current);
+    // Browsers without pointer lock, and keyboard players, dismiss it by playing.
+    const onKey = (event: KeyboardEvent) => {
+      if (/^(Key[WASD]|Space|Arrow\w+)$/.test(event.code)) setIsFree(false);
+    };
+    const onLockError = () => setIsFree(false);
+    document.addEventListener("pointerlockchange", onLock);
+    document.addEventListener("pointerlockerror", onLockError);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerlockchange", onLock);
+      document.removeEventListener("pointerlockerror", onLockError);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [surface]);
+  return isFree;
+}
+
+/** Writes to the page on every frame without rendering React again. */
+function useFrameLoop(draw: () => void) {
+  const latest = useRef(draw);
+  useEffect(() => {
+    latest.current = draw;
+  });
+  useEffect(() => {
+    let frame = 0;
+    const loop = () => {
+      latest.current();
+      frame = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(frame);
+  }, []);
+}
+
+function PowerBar({ session }: { session: FishingSession }) {
+  const fill = useRef<HTMLSpanElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  useFrameLoop(() => {
+    if (!fill.current || !label.current) return;
+    fill.current.style.transform = `scaleX(${session.power})`;
+    const { player, target } = session;
+    label.current.textContent = `${metres.format(Math.hypot(target.x - player.x, target.z - player.z))} m`;
+  });
+  return (
+    <div className={styles.meter}>
+      <p><span>Lanzamiento</span><span ref={label} /></p>
+      <div className={styles.track}><span ref={fill} className={styles.power} /></div>
+    </div>
+  );
+}
+
+function TensionBar({ session }: { session: FishingSession }) {
+  const needle = useRef<HTMLSpanElement>(null);
+  const meter = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const state = useRef<HTMLSpanElement>(null);
+  useFrameLoop(() => {
+    const { fight } = session;
+    if (!fight || !needle.current || !label.current || !state.current || !meter.current) return;
+    needle.current.style.left = `${Math.min(1, fight.tension / 1.25) * 100}%`;
+    label.current.textContent = `${metres.format(Math.max(0, fight.distance))} m`;
+    const danger = fight.tension > 1 ? "snap" : fight.slack > 0.25 ? "slack" : "";
+    meter.current.dataset.danger = danger;
+    state.current.textContent =
+      danger === "snap" ? "¡Soltá!"
+      : danger === "slack" ? "¡Recogé!"
+      : fight.stamina < 0.3 ? "Está cansado"
+      : fight.running ? "Tira fuerte" : "Afloja";
+  });
+  return (
+    <div ref={meter} className={styles.meter} data-testid="tension">
+      <p><span ref={state} /><span ref={label} /></p>
+      <div className={styles.track} data-kind="tension">
+        <span ref={needle} className={styles.needle} />
+      </div>
+    </div>
+  );
+}
+
+function CaughtCard({ fish }: { fish: NonNullable<View["caught"]> }) {
+  const species = findSpecies(fish.speciesId)!;
+  return (
+    <div className={styles.caught} role="status">
+      <FishIllustration src={illustrationOf(fish.speciesId)} />
+      <div>
+        <p className={styles.name}>{species.name}</p>
+        <p><i>{species.scientificName}</i>, {species.rarity}</p>
+        <p>
+          <strong>{formatWeight(fish.grams)}</strong>. Vale {number.format(fish.value)} Wasabi Coins.
+        </p>
+        <p className={styles.next}>
+          <span className={styles.forMouse}>Va a la mochila. Clic para seguir</span>
+          <span className={styles.forTouch}>Va a la mochila. Tocá Seguir</span>
+        </p>
+      </div>
+    </div>
+  );
+}

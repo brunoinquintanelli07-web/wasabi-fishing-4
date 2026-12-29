@@ -54,7 +54,6 @@
 .fish {
   width: 4.5rem;
   height: auto;
-  color: color-mix(in srgb, var(--nori) 70%, var(--wasabi));
 }
 
 .what {

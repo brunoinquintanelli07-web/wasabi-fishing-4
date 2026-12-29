@@ -1,0 +1,335 @@
+import { Group, MathUtils, PerspectiveCamera, Vector2, Vector3, type Camera, type Mesh, type Object3D } from "three";
+import { findSpecies, illustrationOf } from "../catalog";
+import { createArms } from "./arms";
+import { createAimMark, createFloat, FishingLine, Spray } from "./effects";
+import { createFish, fishLength } from "./fishModel";
+import { createRod } from "./rod";
+import type { FishingSession, Phase } from "./session";
+
+/** Seen only by the player's camera: the water does not reflect loose arms. */
+export const PLAYER_LAYER = 1;
+const FLIGHT_START = 0.16;
+const FLIGHT_END = 1;
+
+const { damp, degToRad, clamp, lerp } = MathUtils;
+
+interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  /** Degrees over the horizon. */
+  lift: number;
+  /** Degrees to the left. */
+  turn: number;
+}
+
+const POSES: Record<Phase, Pose> = {
+  ready: { x: 0.21, y: -0.29, z: -0.62, lift: 33, turn: 8 },
+  charging: { x: 0.22, y: -0.24, z: -0.6, lift: 40, turn: 6 },
+  casting: { x: 0.19, y: -0.26, z: -0.68, lift: 14, turn: 6 },
+  waiting: { x: 0.21, y: -0.3, z: -0.64, lift: 24, turn: 8 },
+  bite: { x: 0.21, y: -0.3, z: -0.64, lift: 22, turn: 8 },
+  hooking: { x: 0.2, y: -0.25, z: -0.6, lift: 58, turn: 7 },
+  fighting: { x: 0.19, y: -0.28, z: -0.62, lift: 46, turn: 7 },
+  finishing: { x: 0.2, y: -0.27, z: -0.62, lift: 56, turn: 7 },
+  caught: { x: 0.25, y: -0.3, z: -0.62, lift: 60, turn: 14 },
+};
+
+/** Arms, rod, line, float and fish. It only shows what the session decides. */
+export class Rig {
+  /** Moves with the camera. */
+  readonly hands = new Group();
+  /** Stays in the world. */
+  readonly water = new Group();
+
+  private readonly rod = createRod();
+  private readonly arms = createArms();
+  private readonly line = new FishingLine();
+  private readonly float = createFloat();
+  private readonly spray = new Spray();
+  private readonly mark = createAimMark();
+  private readonly pose = { ...POSES.ready };
+  private readonly time = { value: 0 };
+  private fish: { id: number; mesh: Mesh | null; length: number } | null = null;
+
+  private rodId = "";
+  private phase: Phase = "ready";
+  private readonly tip = new Vector3();
+  private readonly end = new Vector3(0, 1, 0);
+  private readonly swing = new Vector3();
+  private readonly launch = new Vector3();
+  private readonly bendGoal = new Vector2();
+  private readonly helper = new Vector3();
+  private angle = 0;
+  private side = 1;
+  private crank = 0;
+  private nextSplash = 0;
+  private walked = 0;
+
+  private readonly session: FishingSession;
+  private readonly splash: (x: number, z: number, strength: number) => void;
+
+  constructor(
+    session: FishingSession,
+    splash: (x: number, z: number, strength: number) => void,
+  ) {
+    this.session = session;
+    this.splash = splash;
+    const { root } = this.rod;
+    root.add(this.arms.right, this.arms.left);
+    root.rotation.order = "YXZ";
+    this.hands.add(root);
+    this.water.add(this.line, this.float, this.spray, this.mark);
+    for (const group of [this.hands, this.water]) this.assignLayer(group);
+  }
+
+  private assignLayer(object: Object3D) {
+    object.traverse((child) => {
+      child.layers.set(PLAYER_LAYER);
+      child.frustumCulled = false;
+    });
+  }
+
+  private disturb(x: number, z: number, strength: number) {
+    this.splash(x, z, strength);
+    this.spray.burst(x, z, strength);
+  }
+
+  update(delta: number, camera: Camera, speed: number) {
+    const { session } = this;
+    const { phase } = session.getView();
+    this.time.value += delta;
+    const entered = phase !== this.phase;
+    this.phase = phase;
+
+    if (session.rod.id !== this.rodId) {
+      this.rodId = session.rod.id;
+      this.rod.setRod(session.rod);
+    }
+    this.placeHands(delta, camera, speed);
+    this.bendRod(delta);
+    this.hands.updateMatrixWorld(true);
+    this.rod.tip(this.tip);
+    this.placeEnd(delta, entered, camera);
+    this.showFish(delta, camera);
+    this.spray.update(delta);
+
+    const { fight } = session;
+    const isLoose = phase === "waiting" || phase === "bite";
+    const length = this.tip.distanceTo(this.end);
+    const sag =
+      phase === "fighting" && fight
+        ? Math.max(0, 0.5 - fight.tension) * length * 0.12
+        : isLoose ? length * 0.09
+        : phase === "casting" ? length * 0.05 : 0;
+    this.line.stretch(this.tip, this.end, sag);
+
+    this.mark.visible = phase === "charging";
+    if (this.mark.visible) {
+      const { x, z } = session.target;
+      this.mark.position.set(x, 0.03, z);
+      const { color } = this.mark.material as { color: { set: (color: string) => void } };
+      color.set(session.place.isFishable(x, z) ? "#d8f08a" : "#ff7a66");
+    }
+  }
+
+  private placeHands(delta: number, camera: Camera, speed: number) {
+    const { session, phase, pose } = this;
+    this.hands.position.copy(camera.position);
+    this.hands.quaternion.copy(camera.quaternion);
+
+    const goal = { ...POSES[phase] };
+    // Portrait screens are narrow: bring the rod towards the middle.
+    if (camera instanceof PerspectiveCamera && camera.aspect < 1) {
+      goal.x *= 0.5;
+      goal.turn *= 0.6;
+    }
+    if (phase === "charging") {
+      goal.lift += session.power * 62;
+      goal.y += session.power * 0.07;
+    } else if (phase === "casting" && session.phaseTime > 0.35) {
+      goal.lift = POSES.waiting.lift;
+    } else if (phase === "fighting" && session.fight) {
+      goal.lift += (session.fight.running ? -9 : 5) + (session.reeling ? 5 : 0);
+    }
+    const pace = phase === "casting" ? 20 : phase === "hooking" ? 16 : 6;
+    for (const key of ["x", "y", "z", "lift", "turn"] as const) {
+      pose[key] = damp(pose[key], goal[key], pace, delta);
+    }
+
+    // Breathing, steps, and the shake of a line about to snap
+    this.walked += speed * delta * 5.4;
+    const breath = Math.sin(this.time.value * 1.5) * 0.0025;
+    const step = Math.min(1, speed / 2);
+    const strain =
+      phase === "fighting" && session.fight ? Math.max(0, session.fight.tension - 0.7) : 0;
+    const shake = Math.sin(this.time.value * 61) * strain * 0.006;
+    const { root } = this.rod;
+    root.position.set(
+      pose.x + Math.sin(this.walked) * 0.006 * step + shake,
+      pose.y + breath - Math.abs(Math.cos(this.walked)) * 0.008 * step + shake,
+      pose.z,
+    );
+    root.rotation.set(degToRad(pose.lift - 90 + shake * 60), degToRad(pose.turn), degToRad(-4));
+
+    const isReeling = phase === "fighting" ? session.reeling : phase === "finishing";
+    if (isReeling) this.crank -= delta * 11;
+    this.rod.crank.rotation.x = this.crank;
+    const { left } = this.arms;
+    left.position
+      .copy(this.rod.knob)
+      .applyAxisAngle(this.helper.set(1, 0, 0), this.crank)
+      .add(this.rod.crank.position);
+    left.position.x -= 0.006;
+    left.rotation.set(0.35, 0.25, 0.42);
+  }
+
+  private bendRod(delta: number) {
+    const { phase, session } = this;
+    const { fight } = session;
+    let load = 0.02;
+    if (phase === "fighting" && fight) load = 0.12 + Math.min(1.15, fight.tension) * 0.72;
+    else if (phase === "hooking" || phase === "finishing") load = 0.4;
+    else if (phase === "bite") load = 0.1 + Math.abs(Math.sin(this.time.value * 17)) * 0.08;
+    else if (phase === "caught" && this.fish) load = 0.12 + Math.min(0.4, this.fish.length * 0.28);
+    else if (phase === "charging") load = 0.05;
+    // Whips forward when the cast is released.
+    const whip = phase === "casting" ? Math.sin(Math.min(1, session.phaseTime / 0.3) * Math.PI) * -0.35 : 0;
+
+    // Pulls towards the other end of the line, seen from the rod.
+    this.rod.root.updateWorldMatrix(true, false);
+    const pull = this.rod.root.worldToLocal(this.helper.copy(this.end)).setY(0).normalize();
+    this.bendGoal.set(pull.x * load, pull.z * load + whip);
+    const { bend } = this.rod;
+    bend.x = damp(bend.x, this.bendGoal.x, 12, delta);
+    bend.y = damp(bend.y, this.bendGoal.y, whip ? 40 : 12, delta);
+  }
+
+  /** Moves the float, which is where the line ends. */
+  private placeEnd(delta: number, entered: boolean, camera: Camera) {
+    const { phase, session, end, float } = this;
+    const { target, phaseTime } = session;
+    const time = this.time.value;
+    float.visible = phase !== "caught" && phase !== "finishing";
+    float.rotation.set(0, 0, 0);
+
+    if (phase === "ready" || phase === "charging") {
+      // Hangs from the tip and swings behind its movement.
+      this.helper.copy(this.tip).y -= 0.62;
+      this.swing.addScaledVector(this.helper.sub(end), delta * 70).multiplyScalar(Math.exp(-delta * 5));
+      end.addScaledVector(this.swing, delta);
+      if (end.distanceTo(this.tip) > 1.4) {
+        end.copy(this.tip).y -= 0.62;
+        this.swing.set(0, 0, 0);
+      }
+      float.rotation.set(this.swing.z * 0.12, 0, -this.swing.x * 0.12);
+    } else if (phase === "casting") {
+      if (entered) this.angle = 0;
+      const t = clamp((phaseTime - FLIGHT_START) / (FLIGHT_END - FLIGHT_START), 0, 1);
+      if (t === 0) {
+        this.launch.copy(this.tip);
+        this.nextSplash = 1;
+      }
+      end.lerpVectors(this.launch, target, t);
+      end.y += Math.sin(t * Math.PI) * (1.2 + this.launch.distanceTo(target) * 0.13);
+      if (t === 1 && this.nextSplash === 1) {
+        this.nextSplash = 0;
+        this.disturb(target.x, target.z, 0.8);
+      }
+    } else if (phase === "waiting") {
+      // The fish tries the bait before taking it.
+      const nibble = session.biteIn < 1.6 && Math.sin(time * 9) > 0.72 ? 0.035 : 0;
+      if (nibble && time > this.nextSplash) {
+        this.nextSplash = time + 0.45;
+        this.splash(target.x, target.z, 0.3);
+      }
+      end.set(target.x, Math.sin(time * 1.7) * 0.008 - nibble, target.z);
+      float.rotation.set(Math.sin(time * 1.3) * 0.12, 0, Math.cos(time * 1.1) * 0.12);
+    } else if (phase === "bite" || phase === "hooking") {
+      if (entered && phase === "bite") this.disturb(target.x, target.z, 1);
+      end.set(
+        target.x + Math.sin(time * 23) * 0.04,
+        -0.13 + Math.sin(time * 19) * 0.04,
+        target.z + Math.cos(time * 21) * 0.04,
+      );
+      if (time > this.nextSplash) {
+        this.nextSplash = time + 0.3;
+        this.splash(target.x, target.z, 0.7);
+      }
+    } else if (phase === "fighting" && session.fight) {
+      this.followFish(delta, entered);
+    } else if (phase === "finishing") {
+      this.helper.set(0, -0.5, -1.4).applyQuaternion(camera.quaternion).add(camera.position);
+      end.lerp(this.helper.setY(0.1), 1 - Math.exp(-delta * 3));
+    }
+    float.position.copy(end);
+  }
+
+  private followFish(delta: number, entered: boolean) {
+    const { session, end } = this;
+    const fight = session.fight!;
+    const { player, target } = session;
+    if (entered) this.angle = 0;
+    // Runs sideways as well as away.
+    if (Math.abs(this.angle) > 0.75) this.side = -Math.sign(this.angle);
+    else if (Math.random() < delta * 0.5) this.side *= -1;
+    const pace = fight.running ? 1.5 * fight.effort : 0.25;
+    const angle = this.angle + (this.side * pace * delta) / Math.max(2, fight.distance);
+
+    const base = Math.atan2(target.x - player.x, target.z - player.z);
+    const x = player.x + Math.sin(base + angle) * fight.distance;
+    const z = player.z + Math.cos(base + angle) * fight.distance;
+    if (session.place.isFishable(x, z)) {
+      this.angle = angle;
+      const follow = 1 - Math.exp(-delta * 7);
+      end.x = lerp(end.x, x, follow);
+      end.z = lerp(end.z, z, follow);
+    } else {
+      this.side *= -1;
+    }
+    const time = this.time.value;
+    end.y = damp(end.y, fight.running ? -0.14 : -0.03, 6, delta) + Math.sin(time * 15) * 0.004;
+    if (time > this.nextSplash) {
+      this.nextSplash = time + (fight.running ? 0.24 : 0.7);
+      if (fight.running && Math.random() < 0.3) this.disturb(end.x, end.z, 0.9);
+      else this.splash(end.x, end.z, fight.running ? 0.8 : 0.35);
+    }
+  }
+
+  /** Lifts the fish out of the water and holds it in front of the player. */
+  private showFish(delta: number, camera: Camera) {
+    const { caught } = this.session.getView();
+    if (caught?.id !== this.fish?.id) {
+      if (this.fish?.mesh) this.water.remove(this.fish.mesh);
+      this.fish = null;
+      if (caught && findSpecies(caught.speciesId)) {
+        const entry = { id: caught.id, mesh: null as Mesh | null, length: fishLength(caught.grams) };
+        this.fish = entry;
+        this.disturb(this.end.x, this.end.z, 1);
+        createFish(illustrationOf(caught.speciesId), this.time).then((mesh) => {
+          if (this.fish !== entry) return;
+          entry.mesh = mesh;
+          mesh.scale.setScalar(entry.length);
+          mesh.rotation.order = "YXZ";
+          this.assignLayer(mesh);
+          this.water.add(mesh);
+        }, console.error);
+      }
+    }
+    if (this.phase !== "caught" || !this.fish) return;
+
+    const { mesh, length } = this.fish;
+    const depth = 0.48 + length * 1.1;
+    this.helper
+      .set(-0.05 * depth, 0.12 + length * 0.36, -depth)
+      .applyQuaternion(camera.quaternion)
+      .add(camera.position);
+    this.end.lerp(this.helper, 1 - Math.exp(-delta * 4.5));
+    if (!mesh) return;
+    const time = this.time.value;
+    mesh.position.copy(this.end).y -= length * 0.5;
+    const facing = Math.atan2(camera.position.x - mesh.position.x, camera.position.z - mesh.position.z);
+    // Head up, turning slowly to show both sides.
+    mesh.rotation.set(0, facing + Math.sin(time * 0.9) * 0.6, -Math.PI / 2 + Math.sin(time * 2.1) * 0.04);
+  }
+}

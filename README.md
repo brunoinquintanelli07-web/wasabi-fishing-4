@@ -14,32 +14,38 @@ cp .env.example .env.local   # completar los valores
 npm run dev
 ```
 
-`npm run check` ejecuta lint, TypeScript y build. Debe pasar antes de cada push.
+`npm run check` ejecuta lint, TypeScript, pruebas y build. Debe pasar antes de cada push.
 
-## Configurar Supabase
+## Preparar producción
 
-1. En **SQL Editor**, ejecutar los archivos de `supabase/migrations/` en orden.
-2. En **Authentication**, desactivar el registro de usuarios nuevos.
-3. Copiar a `.env.local` la URL y las dos claves desde **Project Settings > API Keys**, y completar la contraseña inicial (mínimo 6 caracteres) y los nombres de usuario.
-4. Ejecutar `npm run seed:users`. Se puede repetir: no duplica usuarios ni modifica contraseñas o puntos.
+Una sola vez, y de nuevo cuando haya archivos nuevos en `supabase/migrations/`.
+
+1. En Supabase, abrir **Project Settings > API Keys** y copiar la URL, la clave *publishable* y la clave *secret* a `.env.local`.
+2. En Supabase, botón **Connect**, copiar la cadena de **Session pooler** con la contraseña de la base a `POSTGRES_URL_NON_POOLING`.
+3. Completar `SEED_USER_PASSWORD` y `SEED_USERNAMES`.
+4. Ejecutar `npm run setup`. Aplica las migraciones pendientes, crea los usuarios que falten y les asigna la contraseña compartida. Se puede repetir: no borra datos ni progreso.
+5. En **Authentication**, desactivar el registro de usuarios nuevos.
+
+Con la CLI de Vercel, los pasos 1 y 2 se reemplazan por `npx vercel login`, `npx vercel link` y `npx vercel env pull .env.vercel.local --environment=production`.
 
 ## Vercel
 
-Cada push a `main` despliega en producción. La integración oficial de Supabase crea las variables del proyecto. La aplicación usa solo `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`.
+Cada push a `main` despliega en producción. La integración oficial de Supabase crea las variables del proyecto. La aplicación usa `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SECRET_KEY` (o `SUPABASE_SERVICE_ROLE_KEY`).
 
-## Etapas
+## Controles
 
-- [x] 1. Inicialización y arquitectura
-- [x] 2. Autenticación
-- [x] 3. Base de datos y persistencia
-- [x] 4. Menú, mapas, ranking e historial de capturas
-- [ ] 5. Escenarios 3D a partir de fotografías
-  - [x] Café del Bosque
-  - [ ] Casa del Río de Wasabi
-  - [ ] Hotel Nirvana — Casa de Lulú
-- [ ] 6. Optimización, pruebas y despliegue
+| Acción | Teclado y mouse | Celular |
+| --- | --- | --- |
+| Caminar | WASD | Joystick |
+| Mirar | Mouse o flechas | Arrastrar |
+| Lanzar, clavar y recoger | Clic o Espacio | Botón de acción |
+| Cambiar carnada | Q | Tocar el equipo |
+| Mochila y tienda | T | Tienda |
+| Ranking e historial | P | Ranking |
 
-Las mecánicas de pesca quedan fuera de esta fase. Hasta entonces no hay capturas, y el ranking y el historial muestran estados vacíos.
+## Estado
+
+Ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Arquitectura
 

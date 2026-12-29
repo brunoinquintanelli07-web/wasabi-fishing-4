@@ -8,8 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "check": "npm run lint && npm run typecheck && npm run build",
-    "seed:users": "node --env-file=.env.local scripts/seed-users.ts"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "test": "node --test \"tests/*.test.ts\"",
+    "setup": "node --env-file=.env.local --env-file-if-exists=.env.vercel.local scripts/migrate.ts && npm run seed:users",
+    "seed:users": "node --env-file=.env.local --env-file-if-exists=.env.vercel.local scripts/seed-users.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -24,11 +26,13 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.188.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "pg": "^8.23.1",
     "typescript": "^5"
   },
   "engines": {

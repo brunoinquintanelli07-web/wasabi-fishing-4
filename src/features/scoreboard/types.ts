@@ -10,10 +10,12 @@ export interface Catch {
   id: number;
   player: string;
   species: string;
-  /** Path under /public, or null when the species has no drawing yet. */
-  illustration: string | null;
+  /** Path under /public. */
+  illustration: string;
   weightGrams: number;
-  points: number;
+  /** Coins and points that the fish gives when it is sold. */
+  value: number;
+  sold: boolean;
   /** ISO 8601. */
   caughtAt: string;
 }

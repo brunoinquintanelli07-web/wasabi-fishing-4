@@ -17,6 +17,9 @@ const date = new Intl.DateTimeFormat("es-UY", {
 export const formatPoints = (points: number) =>
   `${number.format(points)} ${points === 1 ? "punto" : "puntos"}`;
 
+export const formatCoins = (coins: number) =>
+  `${number.format(coins)} ${coins === 1 ? "moneda" : "monedas"}`;
+
 export const formatWeight = (grams: number) =>
   grams < 1000 ? `${grams} g` : `${kilos.format(grams / 1000)} kg`;
 

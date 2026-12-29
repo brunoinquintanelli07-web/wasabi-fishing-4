@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { CatchList } from "./CatchList";
 import { RankingList } from "./RankingList";
 import styles from "./ScoreboardPanel.module.css";
@@ -9,52 +9,11 @@ import type { Scoreboard } from "./types";
 
 type Status = "loading" | "ready" | "failed" | "signed-out";
 
-/** Ranking and latest catches over the game. P or the button toggles it. */
+/** Ranking and latest catches. Mounted on each opening, so data is always fresh. */
 export function ScoreboardPanel() {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.toLowerCase() === "p") setOpen((current) => !current);
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  return (
-    <>
-      <button
-        type="button"
-        className={styles.toggle}
-        aria-expanded={open}
-        aria-controls="scoreboard"
-        aria-keyshortcuts="P"
-        onClick={() => setOpen((current) => !current)}
-      >
-        {open ? "Cerrar" : "Ranking"}
-        <kbd className={styles.key}>P</kbd>
-      </button>
-      {open && <Panel />}
-    </>
-  );
-}
-
-/** Mounted on each opening, so it always asks for fresh data. */
-function Panel() {
-  const panel = useRef<HTMLElement>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [scoreboard, setScoreboard] = useState<Scoreboard | null>(null);
   const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const previous = document.activeElement;
-    panel.current?.focus();
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus();
-    };
-  }, []);
 
   useEffect(() => {
     const request = new AbortController();
@@ -72,14 +31,7 @@ function Panel() {
   }, [attempt]);
 
   return (
-    <section
-      ref={panel}
-      id="scoreboard"
-      tabIndex={-1}
-      aria-label="Ranking y últimas capturas"
-      aria-busy={status === "loading"}
-      className={styles.panel}
-    >
+    <div aria-busy={status === "loading"}>
       {status === "loading" && <p role="status">Cargando…</p>}
       {status === "failed" && (
         <div role="alert">
@@ -116,6 +68,6 @@ function Panel() {
           <CatchList catches={scoreboard.catches} />
         </>
       )}
-    </section>
+    </div>
   );
 }

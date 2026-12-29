@@ -1,4 +1,7 @@
-/** Creates the players that do not exist yet. Safe to run more than once. */
+/**
+ * Creates the players that do not exist yet and gives all of them the shared
+ * password. Points and progress are kept. Safe to run more than once.
+ */
 import { createClient } from "@supabase/supabase-js";
 import { usernameToEmail } from "../src/features/auth/username.ts";
 
@@ -10,7 +13,7 @@ function required(name: string): string {
 
 const supabase = createClient(
   required("SUPABASE_URL"),
-  required("SUPABASE_SECRET_KEY"),
+  process.env.SUPABASE_SERVICE_ROLE_KEY || required("SUPABASE_SECRET_KEY"),
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 const password = required("SEED_USER_PASSWORD");
@@ -37,6 +40,12 @@ for (const username of usernames) {
     });
     if (error) throw new Error(`${username}: ${error.message}`);
     id = data.user.id;
+  } else {
+    const { error } = await supabase.auth.admin.updateUserById(id, {
+      password,
+      email_confirm: true,
+    });
+    if (error) throw new Error(`${username}: ${error.message}`);
   }
 
   // ignoreDuplicates keeps the points of players that already have a profile.
@@ -45,5 +54,5 @@ for (const username of usernames) {
     .upsert({ id, username }, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw new Error(`${username}: ${error.message}`);
 
-  console.log(`${username}: ${isNew ? "created" : "already exists"}`);
+  console.log(`${username}: ${isNew ? "created" : "already there, password set"}`);
 }

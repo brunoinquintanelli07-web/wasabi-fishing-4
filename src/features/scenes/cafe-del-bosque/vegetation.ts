@@ -16,14 +16,14 @@ import {
   type Random,
 } from "@/components/three/noise";
 import {
-  CAMERA,
   DOCK,
-  SUN,
+  SPAWN,
   groundHeight,
   insideBuilding,
   shoreDistance,
 } from "./layout";
 import type { Materials } from "./materials";
+import { SUN } from "./sun";
 
 const UP = new Vector3(0, 1, 0);
 const BARK = "#54463a";
@@ -339,13 +339,12 @@ function createForest(materials: Materials, group: Group) {
     random,
   );
 
-  const [cameraX, , cameraZ] = CAMERA.position;
   const clear = (x: number, z: number, shore: number) =>
     shore > 1.8 &&
     !insideBuilding(x, z, 3.4) &&
     // Leaves the façade in the sun.
     !(x < -10 && x > -22 && z > 9 && z < 26 && shore < 9) &&
-    Math.hypot(x - cameraX, z - cameraZ) > 9;
+    Math.hypot(x - SPAWN.x, z - SPAWN.z) > 9;
 
   const nearPoints = scatter(random, 1500, 4.4, (x, z, shore) =>
     clear(x, z, shore) && shore < 15,

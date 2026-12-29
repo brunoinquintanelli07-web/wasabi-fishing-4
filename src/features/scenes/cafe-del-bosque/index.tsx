@@ -1,43 +1,23 @@
 "use client";
 
-import { useFrame, useThree } from "@react-three/fiber";
-import { useLayoutEffect, useState } from "react";
-import type { Scene } from "three";
-import { FixedCameraCanvas } from "@/components/three/FixedCameraCanvas";
-import { CAMERA } from "./layout";
+import { Game, type GameProps } from "@/features/game/client/Game";
+import type { SceneDefinition } from "@/features/game/client/Stage";
+import { canStand, floorHeight, isFishable, isOnDock, SPAWN } from "./layout";
 import { createWorld } from "./world";
 
-/** The sky lights every surface; the forest around the pond blocks part of it. */
-function dimEnvironment(scene: Scene) {
-  scene.environmentIntensity = 0.5;
-}
+const DEFINITION: SceneDefinition = {
+  id: "cafe-del-bosque",
+  createWorld,
+  spawn: SPAWN,
+  canStand,
+  floorHeight,
+  isOnDock,
+  isFishable,
+  fog: { color: "#8f9c78", near: 30, far: 130 },
+  // The forest around the pond hides part of the sky.
+  environmentIntensity: 0.5,
+};
 
-function World() {
-  const scene = useThree((state) => state.scene);
-  const renderer = useThree((state) => state.gl);
-  const [world] = useState(() => createWorld(renderer));
-  const [still] = useState(
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  useFrame(({ clock }) => world.update(still ? 0 : clock.elapsedTime));
-
-  useLayoutEffect(() => {
-    dimEnvironment(scene);
-  }, [scene]);
-
-  return (
-    <>
-      <fog attach="fog" args={["#8f9c78", 30, 130]} />
-      <primitive attach="environment" object={world.environment} />
-      <primitive object={world.root} />
-    </>
-  );
-}
-
-export default function CafeDelBosque() {
-  return (
-    <FixedCameraCanvas camera={CAMERA} shadows>
-      <World />
-    </FixedCameraCanvas>
-  );
+export default function CafeDelBosque(props: GameProps) {
+  return <Game definition={DEFINITION} {...props} />;
 }

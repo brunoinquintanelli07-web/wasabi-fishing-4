@@ -24,7 +24,7 @@ export function CatchList({ catches }: { catches: Catch[] }) {
             </p>
           </div>
           <div className={styles.result}>
-            <p className={styles.points}>{formatPoints(entry.points)}</p>
+            <p className={styles.points}>{entry.sold ? formatPoints(entry.value) : "Sin vender"}</p>
             <p>{formatWeight(entry.weightGrams)}</p>
           </div>
         </li>

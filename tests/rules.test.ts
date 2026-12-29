@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { biteChances, rollBite } from "../src/features/game/bite.ts";
+import {
+  BAITS,
+  fishValue,
+  RODS,
+  SPECIES,
+  type Rod,
+  type Species,
+} from "../src/features/game/catalog.ts";
+import {
+  replayFight,
+  startFight,
+  stepFight,
+  type FightSetup,
+} from "../src/features/game/fight.ts";
+import {
+  canStand,
+  isFishable,
+  isOnDock,
+  SPAWN,
+} from "../src/features/scenes/cafe-del-bosque/layout.ts";
+import { createRandom } from "../src/components/three/noise.ts";
+
+const species = (id: string) => SPECIES.find((it) => it.id === id) as Species;
+const rod = (id: string) => RODS.find((it) => it.id === id) as Rod;
+
+function setup(fish: Species, share: number, rodId: string, seed: number): FightSetup {
+  const [min, max] = fish.weight;
+  return {
+    seed,
+    distance: 8,
+    grams: min + (max - min) * share,
+    difficulty: fish.difficulty,
+    rod: rod(rodId),
+  };
+}
+
+/** Plays like a person: reacts to the tension of a quarter of a second ago. */
+function play(options: FightSetup) {
+  const fight = startFight(options);
+  const seen: number[] = [];
+  const toggles: number[] = [];
+  let reeling = false;
+  while (!fight.result) {
+    seen.push(fight.tension);
+    const tension = seen[Math.max(0, seen.length - 8)];
+    const wanted: boolean = tension > 0.82 ? false : tension < 0.55 ? true : reeling;
+    if (wanted !== reeling) toggles.push(fight.tick);
+    reeling = wanted;
+    stepFight(fight, reeling);
+  }
+  return { fight, toggles };
+}
+
+const wins = (fish: Species, share: number, rodId: string) =>
+  Array.from({ length: 60 }, (_, i) => play(setup(fish, share, rodId, i * 7919)))
+    .filter(({ fight }) => fight.result === "landed").length;
+
+test("the server replays a fight exactly as it was played", () => {
+  for (const fish of SPECIES) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const options = setup(fish, 0.3, "spinning", seed * 104729);
+      const { fight, toggles } = play(options);
+      const replay = replayFight(options, toggles);
+      assert.equal(replay?.result, fight.result);
+      assert.equal(replay?.tick, fight.tick);
+      assert.equal(replay?.distance, fight.distance);
+    }
+  }
+});
+
+test("malformed fight logs are rejected", () => {
+  const options = setup(species("boga"), 0.3, "spinning", 5);
+  const { toggles } = play(options);
+  assert.equal(replayFight(options, [5, 5]), null);
+  assert.equal(replayFight(options, [9, 3]), null);
+  assert.equal(replayFight(options, [-1]), null);
+  assert.equal(replayFight(options, [0.5]), null);
+  // Input after the end of the fight.
+  assert.equal(replayFight(options, [...toggles, 5000]), null);
+  // Never reeling loses the fish.
+  assert.notEqual(replayFight(options, [])?.result, "landed");
+});
+
+test("the first rod lands small fish but not a dorado", () => {
+  assert.equal(wins(species("mojarra"), 0.5, "mojarrera"), 60);
+  assert.ok(wins(species("bagre-amarillo"), 0.3, "mojarrera") > 50);
+  assert.equal(wins(species("dorado"), 0.3, "mojarrera"), 0);
+});
+
+test("each better rod reaches further and lands bigger fish", () => {
+  for (let i = 1; i < RODS.length; i++) {
+    assert.ok(RODS[i].reach > RODS[i - 1].reach);
+    assert.ok(RODS[i].strength > RODS[i - 1].strength);
+    assert.ok(RODS[i].price > RODS[i - 1].price);
+  }
+  assert.ok(wins(species("dorado"), 0.6, "spinning") > wins(species("dorado"), 0.6, "telescopica"));
+  assert.ok(wins(species("surubi"), 0.6, "surubicera") > 50);
+});
+
+test("reeling without rest snaps the line with a strong fish", () => {
+  const options = setup(species("tararira"), 0.4, "telescopica", 3);
+  assert.equal(replayFight(options, [0])?.result, "snapped");
+});
+
+test("every bait attracts its own species and something always bites", () => {
+  for (const bait of BAITS) {
+    for (const distance of [3, 8, 14, 22]) {
+      const total = biteChances(bait.id, distance).reduce((sum, it) => sum + it.chance, 0);
+      assert.ok(total > 0, `${bait.id} at ${distance} m`);
+    }
+  }
+  const share = (baitId: "pan" | "senuelo", id: string) => {
+    const chances = biteChances(baitId, 18);
+    const total = chances.reduce((sum, it) => sum + it.chance, 0);
+    return chances.find((it) => it.species.id === id)!.chance / total;
+  };
+  assert.equal(share("pan", "dorado"), 0);
+  assert.ok(share("senuelo", "dorado") > 0.2);
+});
+
+test("weights stay within the species and prices grow with weight", () => {
+  const random = createRandom(11).next;
+  for (let i = 0; i < 4000; i++) {
+    const { species: fish, grams, delay } = rollBite(BAITS[i % BAITS.length], i % 22, random);
+    assert.ok(grams >= fish.weight[0] && grams <= fish.weight[1]);
+    assert.ok(delay > 2000 && delay <= 11000);
+    assert.ok(fishValue(fish, grams) >= 1);
+  }
+  for (const fish of SPECIES) {
+    assert.ok(fishValue(fish, fish.weight[1]) > fishValue(fish, fish.weight[0]));
+  }
+});
+
+test("every species has its row in the database and its drawing", () => {
+  const sql = readFileSync("supabase/migrations/20261230000000_create_fishing_economy.sql", "utf8");
+  assert.ok(SPECIES.length >= 8);
+  for (const { id, name } of SPECIES) {
+    assert.ok(sql.includes(`('${id}', '${name}', '/peces/${id}.svg')`), id);
+    assert.ok(existsSync(`public/peces/${id}.svg`), id);
+  }
+});
+
+test("players stay on the dock and only fish from it", () => {
+  assert.ok(canStand(SPAWN.x, SPAWN.z));
+  assert.ok(canStand(6.4, 6), "walkway");
+  assert.ok(!canStand(2, 8), "water");
+  assert.ok(!canStand(6.4, -8), "behind the wall");
+  assert.ok(isOnDock(6.4, 6));
+  assert.ok(!isOnDock(6.4, -3), "inside the café");
+  assert.ok(isFishable(0, 10));
+  assert.ok(!isFishable(6.4, 6), "under the dock");
+  assert.ok(!isFishable(0, -4), "the building");
+  assert.ok(!isFishable(-30, 10), "the bank");
+});

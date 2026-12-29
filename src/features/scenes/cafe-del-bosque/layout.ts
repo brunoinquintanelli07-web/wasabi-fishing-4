@@ -1,8 +1,9 @@
-import { Vector3 } from "three";
-import { fbm, smoothstep } from "@/components/three/noise";
-import type { FixedCamera } from "@/components/three/FixedCameraCanvas";
+import { fbm, smoothstep } from "../../../components/three/noise.ts";
 
 /**
+ * Measures of the place. No Three.js here: the server uses this file to check
+ * where a player casts from and to.
+ *
  * Units are metres. The water surface is y = 0, the façade faces +z and its
  * centre is x = 0. Sizes were measured on the front reference photo.
  */
@@ -23,16 +24,62 @@ export const DOCK = {
   platform: { left: 5.35, right: 9.7, end: 16.4, height: 0.62 },
 } as const;
 
-/** Afternoon sun, in front of the façade and to its left. */
-export const SUN = new Vector3(-0.36, 0.47, 0.8).normalize();
+type Rect = { left: number; right: number; back: number; front: number };
 
-/** Standing on the platform, looking across the water towards the café. */
-export const CAMERA: FixedCamera = {
-  position: [6.9, DOCK.platform.height + 1.65, 15.9],
-  lookAt: [-5.6, 1.75, 0],
-  portraitLookAt: [-1.5, 1.75, 0],
-  fov: 52,
-};
+/**
+ * Where the player's centre can be. Rectangles are already inset from edges,
+ * walls and posts, and overlap wherever one leads to the next.
+ */
+export const WALKABLE: (Rect & { height: number })[] = [
+  // Right bay of the café
+  { left: 5.2, right: 7.3, back: -4.55, front: 0.1, height: DOCK.height - 0.02 },
+  // Walkway
+  { left: 5.65, right: 7.1, back: 0, front: 13.4, height: DOCK.height },
+  // Platform
+  { left: 5.65, right: 9.4, back: 13.3, front: 16.1, height: DOCK.platform.height },
+];
+
+/** Things standing on the platform, as circles that block the way. */
+export const OBSTACLES = [
+  { x: 9.12, z: 13.62, radius: 0.55 },
+  { x: 9.22, z: 14.45, radius: 0.42 },
+];
+
+export const SPAWN = { x: 6.9, z: 15.4, lookAt: [-3.2, 1.9, 0] } as const;
+
+const inside = (rect: Rect, x: number, z: number, margin = 0) =>
+  x >= rect.left - margin && x <= rect.right + margin &&
+  z >= rect.back - margin && z <= rect.front + margin;
+
+export function canStand(x: number, z: number): boolean {
+  return (
+    WALKABLE.some((rect) => inside(rect, x, z)) &&
+    !OBSTACLES.some((it) => Math.hypot(x - it.x, z - it.z) < it.radius)
+  );
+}
+
+export function floorHeight(x: number, z: number): number {
+  const heights = WALKABLE.filter((rect) => inside(rect, x, z)).map(
+    (rect) => rect.height,
+  );
+  return heights.length ? Math.max(...heights) : DOCK.height;
+}
+
+/** On the dock itself, not inside the café. */
+export function isOnDock(x: number, z: number, margin = 0): boolean {
+  return z > 0.3 && WALKABLE.slice(1).some((rect) => inside(rect, x, z, margin));
+}
+
+/** Open water deep enough for a float. */
+export function isFishable(x: number, z: number): boolean {
+  const { platform } = DOCK;
+  const underDock =
+    (x > DOCK.left - 0.2 && x < DOCK.right + 0.2 && z < DOCK.end) ||
+    (x > platform.left - 0.2 && x < platform.right + 0.2 &&
+      z > DOCK.end - 0.2 && z < platform.end + 0.2);
+  // The log fence runs along z = 1.05.
+  return shoreDistance(x, z) < -0.5 && z > 1.4 && !underDock;
+}
 
 function capsule(
   x: number,

@@ -15,7 +15,7 @@ export function RankingList({ ranking, playerId }: RankingListProps) {
     <>
       {!started && (
         <p className={styles.note}>
-          Todavía nadie sumó puntos. La primera captura abre el ranking.
+          Todavía nadie sumó puntos. La primera venta abre el ranking.
         </p>
       )}
       <ol className={styles.list}>

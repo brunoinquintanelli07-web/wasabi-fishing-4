@@ -24,10 +24,11 @@ export async function getRanking(): Promise<RankedPlayer[]> {
 interface CatchRow {
   id: number;
   weight_grams: number;
-  points: number;
+  value: number;
+  sold_at: string | null;
   caught_at: string;
   player: { username: string };
-  species: { name: string; illustration: string | null };
+  species: { name: string; illustration: string };
 }
 
 /** Newest first. `before` is the id of the last catch of the previous page. */
@@ -39,7 +40,7 @@ export async function getCatches(
   let query = supabase
     .from("catches")
     .select(
-      "id, weight_grams, points, caught_at, player:profiles!inner(username), species!inner(name, illustration)",
+      "id, weight_grams, value, sold_at, caught_at, player:profiles!inner(username), species!inner(name, illustration)",
     )
     .order("id", { ascending: false })
     .limit(limit);
@@ -57,7 +58,8 @@ export async function getCatches(
     species: row.species.name,
     illustration: row.species.illustration,
     weightGrams: row.weight_grams,
-    points: row.points,
+    value: row.value,
+    sold: row.sold_at !== null,
     caughtAt: row.caught_at,
   }));
 }
