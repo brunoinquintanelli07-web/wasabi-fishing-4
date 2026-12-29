@@ -1,0 +1,66 @@
+.list {
+  list-style: none;
+}
+
+.note {
+  padding-block: 0.75rem 1.25rem;
+  max-width: 45ch;
+}
+
+.player,
+.catch {
+  display: grid;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding-block: var(--row-space, 0.75rem);
+  border-top: 1px solid color-mix(in srgb, var(--nori) 35%, transparent);
+}
+
+.player {
+  grid-template-columns: 2rem 1fr auto;
+}
+
+.player[aria-current] {
+  background: var(--ginger);
+  box-shadow:
+    -0.75rem 0 var(--ginger),
+    0.75rem 0 var(--ginger);
+}
+
+.position,
+.species {
+  font-family: var(--font-display);
+}
+
+.position {
+  font-size: 1.25rem;
+}
+
+.username,
+.points {
+  font-weight: 700;
+}
+
+.points,
+.result {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.catch {
+  grid-template-columns: 4.5rem 1fr auto;
+}
+
+.fish {
+  width: 4.5rem;
+  height: auto;
+  color: color-mix(in srgb, var(--nori) 70%, var(--wasabi));
+}
+
+.what {
+  min-width: 0;
+}
+
+.species {
+  overflow-wrap: anywhere;
+}

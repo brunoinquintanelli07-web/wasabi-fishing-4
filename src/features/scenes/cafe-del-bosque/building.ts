@@ -16,7 +16,7 @@ import { BUILDING } from "./layout";
 import type { Materials } from "./materials";
 import { createSign } from "./sign";
 
-const BLACK = "#0d0f12";
+const BLACK = "#050709";
 const MINT = "#8fbf8c";
 const MINT_GAP = "#1c2e25";
 const DARK_WOOD = ["#4a413b", "#3d3632", "#574c45", "#34302d", "#62554b"];

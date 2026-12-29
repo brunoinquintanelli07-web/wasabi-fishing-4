@@ -5,6 +5,7 @@ import { GAME_TITLE } from "@/config";
 import { requirePlayer } from "@/features/players/session";
 import { SCENES } from "@/features/scenes/registry";
 import { SceneView } from "@/features/scenes/SceneView";
+import { ScoreboardPanel } from "@/features/scoreboard/ScoreboardPanel";
 import styles from "./page.module.css";
 
 type Props = PageProps<"/escenarios/[sceneId]">;
@@ -32,6 +33,7 @@ export default async function ScenePage({ params }: Props) {
       <Link href="/" className={styles.back}>
         Volver al menú
       </Link>
+      <ScoreboardPanel />
       <h1 className={styles.name}>{scene.name}</h1>
     </main>
   );

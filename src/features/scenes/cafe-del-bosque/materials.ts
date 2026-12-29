@@ -98,7 +98,7 @@ export function createMaterials(time: IUniform<number>) {
       }),
     ),
     /** Black painted trims, dark interior and window glass. */
-    trim: new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
+    trim: new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
     metal: new MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.42,

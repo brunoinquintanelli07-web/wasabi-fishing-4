@@ -32,14 +32,14 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 - [x] 1. Inicialización y arquitectura
 - [x] 2. Autenticación
 - [x] 3. Base de datos y persistencia
-- [x] 4. Menú y selección de escenarios
+- [x] 4. Menú, mapas, ranking e historial de capturas
 - [ ] 5. Escenarios 3D a partir de fotografías
   - [x] Café del Bosque
   - [ ] Casa del Río de Wasabi
   - [ ] Hotel Nirvana — Casa de Lulú
 - [ ] 6. Optimización, pruebas y despliegue
 
-Las mecánicas de pesca quedan fuera de esta fase.
+Las mecánicas de pesca quedan fuera de esta fase. Hasta entonces no hay capturas, y el ranking y el historial muestran estados vacíos.
 
 ## Arquitectura
 

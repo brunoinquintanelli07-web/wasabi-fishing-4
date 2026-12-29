@@ -1,0 +1,29 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding: 1rem clamp(1.5rem, 5vw, 5rem);
+  background: var(--nori);
+  color: var(--rice);
+  font-weight: 500;
+}
+
+.username {
+  font-weight: 700;
+}
+
+.signOut {
+  margin-left: auto;
+}
+
+.signOut button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0.5rem 0;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}

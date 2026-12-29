@@ -1,0 +1,27 @@
+.main {
+  --edge: clamp(1.5rem, 5vw, 5rem);
+  padding-block: clamp(1.5rem, 4vw, 3rem) 4rem;
+}
+
+.back {
+  display: inline-block;
+  margin-inline: var(--edge);
+  padding-block: 0.5rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.title {
+  padding: 1rem var(--edge) 1.75rem;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.25rem, 6vw, 5rem);
+  line-height: 1.05;
+}
+
+.content {
+  max-width: 52rem;
+  padding-inline: var(--edge);
+  box-sizing: content-box;
+}

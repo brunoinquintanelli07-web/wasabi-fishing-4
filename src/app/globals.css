@@ -5,6 +5,7 @@
   --rice: #f8f7f0;
   --deep-water: #0d2a2b;
   color-scheme: light;
+  scrollbar-color: var(--nori) var(--wasabi);
 }
 
 * {
@@ -18,6 +19,11 @@ body {
   color: var(--nori);
   font-family: var(--font-body), system-ui, sans-serif;
   line-height: 1.5;
+}
+
+button,
+a {
+  touch-action: manipulation;
 }
 
 a {

@@ -4,7 +4,8 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 
 /**
  * Refreshes the session cookie and sends signed-out visitors to the login page.
- * This is a first filter: every private page still calls requirePlayer().
+ * This is a first filter: private pages call requirePlayer() and API routes call
+ * getPlayer().
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -31,7 +32,9 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
 
-  if (!data && request.nextUrl.pathname !== "/login") {
+  const { pathname } = request.nextUrl;
+  // API routes answer 401 on their own: a redirect would return the login page.
+  if (!data && pathname !== "/login" && !pathname.startsWith("/api/")) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     for (const cookie of response.cookies.getAll()) {
       redirect.cookies.set(cookie);

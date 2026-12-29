@@ -209,6 +209,17 @@ function place(x: number, z: number, scale: number, random: Random, sink = 0): P
   };
 }
 
+/** Some trees are of a darker species, as those behind the café. */
+function darken(placement: Placement, random: Random): Placement {
+  const { x, z } = placement.position;
+  const chance = x > 2 && z < -14 ? 0.65 : 0.22;
+  if (random.next() < chance) {
+    placement.tint.setHSL(random.range(0.27, 0.36), 0.3, random.range(0.3, 0.42));
+    placement.scale.y *= 1.2;
+  }
+  return placement;
+}
+
 /** Scatters points on land, at least `spacing` apart. */
 function scatter(
   random: Random,
@@ -227,35 +238,85 @@ function scatter(
   return points;
 }
 
+/** Splits a limb into thinner ones and collects the tips, where leaves grow. */
+function grow(
+  wood: GeometryBatch,
+  tips: Vector3[],
+  from: Vector3,
+  direction: Vector3,
+  length: number,
+  radius: number,
+  levels: number,
+  random: Random,
+) {
+  const to = from.clone().addScaledVector(direction, length);
+  const path = bend(from, to, length * 0.16, random, 4);
+  wood.tube(path, radius, radius * 0.55, levels > 1 ? 7 : 4, BARK);
+  if (levels === 0) {
+    tips.push(path[3], to);
+    return;
+  }
+  for (let i = 0; i < 3; i++) {
+    const next = direction
+      .clone()
+      .addScaledVector(randomDirection(random), 0.75)
+      .addScaledVector(UP, 0.12)
+      .normalize();
+    grow(
+      wood, tips, path[i === 0 ? 3 : 4], next,
+      length * random.range(0.52, 0.74), radius * 0.52, levels - 1, random,
+    );
+  }
+}
+
 /** The old tree that leans over the water on the left bank. */
 function createLeaningTree(materials: Materials) {
   const random = createRandom(404);
-  const base = new Vector3(-14.6, 0, 8.2);
-  base.y = groundHeight(base.x, base.z) - 0.4;
+  const base = new Vector3(-14.2, 0, 7.4);
+  base.y = groundHeight(base.x, base.z) - 0.5;
   const wood = new GeometryBatch();
   const leaves = new GeometryBatch();
-  const at = (x: number, y: number, z: number) => base.clone().add(new Vector3(x, y, z));
+  const at = (x: number, y: number, z: number) =>
+    base.clone().add(new Vector3(x, y, z));
 
   const trunk = [
-    at(0, 0, 0), at(0.5, 1.5, 0.1), at(1.4, 3.1, 0.2), at(2.6, 4.7, 0.1),
-    at(3.9, 6.1, -0.2), at(5, 7.4, -0.5),
+    at(0, 0, 0), at(0.25, 0.8, 0.05), at(0.8, 1.9, 0.15), at(1.7, 3.1, 0.2),
+    at(2.7, 4.1, 0.05), at(3.9, 5, -0.25), at(5.1, 5.7, -0.4),
   ];
-  wood.tube(trunk, 0.46, 0.17, 10, BARK);
-  const limbs: [Vector3, Vector3, number][] = [
-    [trunk[2], at(-1.8, 6.6, 1.4), 0.2],
-    [trunk[3], at(6.2, 5.6, 1.5), 0.17],
-    [trunk[3], at(1.6, 8, -2.4), 0.16],
-    [trunk[4], at(7.4, 7, -1.4), 0.14],
-    [trunk[4], at(4.4, 9, 1.4), 0.12],
-  ];
-  const blobs: Blob[] = [{ centre: trunk[5].clone(), radius: 1.7 }];
-  for (const [from, to, radius] of limbs) {
-    const branch = bend(from, to, 0.7, random, 6);
-    wood.tube(branch, radius, 0.035, 7, BARK);
-    blobs.push({ centre: to, radius: random.range(1.35, 1.9) });
-    blobs.push({ centre: branch[4].clone().add(new Vector3(0, 0.5, 0)), radius: 1.25 });
+  wood.tube(trunk, 0.52, 0.2, 12, "#5a4f3a");
+  // Roots gripping the bank
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2 + 0.3;
+    const reach = random.range(0.9, 1.5);
+    wood.tube(
+      [
+        at(0.1, 0.75, 0),
+        at(Math.cos(angle) * reach * 0.5, 0.5, Math.sin(angle) * reach * 0.5),
+        at(Math.cos(angle) * reach, 0.1, Math.sin(angle) * reach),
+      ],
+      0.26, 0.07, 6, "#51472f",
+    );
   }
-  addLeaves(leaves, blobs, 62, 0.72, random);
+
+  const tips: Vector3[] = [];
+  const limbs: [from: Vector3, to: [number, number, number], length: number, radius: number][] = [
+    [trunk[2], [-0.55, 1, 0.3], 3, 0.26],
+    [trunk[3], [0.1, 1, -0.45], 2.9, 0.22],
+    [trunk[4], [0.35, 1, 0.5], 2.6, 0.18],
+    [trunk[5], [1, 0.35, 0.45], 2.5, 0.16],
+    [trunk[6], [1, 0.3, -0.25], 2.4, 0.17],
+    [trunk[6], [0.45, 1, -0.1], 2.3, 0.15],
+  ];
+  for (const [from, to, length, radius] of limbs) {
+    grow(wood, tips, from, new Vector3(...to).normalize(), length, radius, 2, random);
+  }
+  addLeaves(
+    leaves,
+    tips.map((centre) => ({ centre, radius: random.range(0.55, 0.85) })),
+    34,
+    0.6,
+    random,
+  );
 
   return [
     new Mesh(wood.build(), materials.bark),
@@ -292,7 +353,12 @@ function createForest(materials: Materials, group: Group) {
   near.forEach((tree, variant) => {
     const placements = nearPoints
       .filter((_, i) => i % near.length === variant)
-      .map(([x, z]) => place(x, z, random.range(0.6, 0.98) * (z < -14 ? 0.82 : 1), random));
+      .map(([x, z]) =>
+        darken(
+          place(x, z, random.range(0.6, 0.98) * (z < -14 ? 0.82 : 1), random),
+          random,
+        ),
+      );
     group.add(instances(tree.wood, materials.bark, placements, true, false));
     group.add(instances(tree.leaves, materials.leaves, placements, true, true));
   });
@@ -300,7 +366,9 @@ function createForest(materials: Materials, group: Group) {
   const farPoints = scatter(random, 1400, 4.2, (x, z, shore) =>
     clear(x, z, shore) && shore >= 15 && shore < 40,
   );
-  const placements = farPoints.map(([x, z]) => place(x, z, random.range(0.75, 1.05), random));
+  const placements = farPoints.map(([x, z]) =>
+    darken(place(x, z, random.range(0.75, 1.05), random), random),
+  );
   group.add(instances(far.wood, materials.bark, placements, false, false));
   group.add(instances(far.leaves, materials.leaves, placements, false, true));
 }
