@@ -5,15 +5,27 @@ import { isFishable, isOnDock, spotAt } from "@/features/scenes/cafe-del-bosque/
 import type { AvailableSceneId } from "@/features/scenes/registry";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { retrieveLength, rollAttack, rollBite, strikeWindow } from "./bite";
+import { POINTS_BET, STAKES, WHEEL } from "./casino";
 import {
   findBait,
-  findRod,
   findSpecies,
   fishValue,
   type SpeciesId,
 } from "./catalog";
 import { replayFight, TICKS_PER_SECOND, type FightSetup } from "./fight";
-import type { GameAction, GameActions, GameState, Point } from "./types";
+import {
+  assemble,
+  equip,
+  findGear,
+  isOwned,
+  listGear,
+  SLOTS,
+  STARTER,
+  type FightGear,
+  type Slot,
+  type Tackle,
+} from "./gear";
+import type { BetResult, GameAction, GameActions, GameState, Point } from "./types";
 
 /** A request that the rules reject. The message is shown to the player. */
 export class GameError extends Error {}
@@ -39,8 +51,11 @@ const REJECTIONS: Record<string, string> = {
   equipment_changed: "Cambió tu equipo en otra ventana. Probá de nuevo.",
   no_bait: "No te queda esa carnada.",
   no_coins: "No te alcanzan las monedas.",
-  already_owned: "Ya tenés esa caña.",
+  already_owned: "Eso ya es tuyo.",
   not_owned: "Todavía no tenés eso.",
+  no_points: "No te alcanzan los puntos.",
+  no_fish: "Ese pez ya no está en tu mochila.",
+  invalid_bet: "Apuesta inválida.",
 };
 
 async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -53,26 +68,28 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
 
 export async function getGameState(playerId: string): Promise<GameState> {
   const db = getAdminClient();
-  const [profile, rods, baits, fish] = await Promise.all([
-    db.from("profiles").select("coins, points, rod_id, bait_id").eq("id", playerId).single(),
-    db.from("player_rods").select("rod_id").eq("player_id", playerId),
+  const [profile, gear, baits, fish] = await Promise.all([
+    db.from("profiles").select("coins, points, rod_id, reel_id, line_id, hook_id, float_id, bait_id").eq("id", playerId).single(),
+    db.from("player_gear").select("item_id").eq("player_id", playerId),
     db.from("player_baits").select("bait_id, quantity").eq("player_id", playerId),
     db
       .from("catches")
       .select("id, species_id, weight_grams, value")
       .eq("player_id", playerId)
       .is("sold_at", null)
+      .is("lost_at", null)
       .order("id", { ascending: false }),
   ]);
-  const error = profile.error ?? rods.error ?? baits.error ?? fish.error;
+  const error = profile.error ?? gear.error ?? baits.error ?? fish.error;
   if (error) throw new Error(`Could not load the game: ${error.message}`);
 
+  const { coins, points, rod_id, reel_id, line_id, hook_id, float_id, bait_id } = profile.data!;
   return {
-    coins: profile.data!.coins,
-    points: profile.data!.points,
-    rodId: profile.data!.rod_id,
-    baitId: profile.data!.bait_id,
-    rods: rods.data!.map((row) => row.rod_id),
+    coins,
+    points,
+    tackle: { rod: rod_id, reel: reel_id, line: line_id, hook: hook_id, float: float_id },
+    gear: gear.data!.map((row) => row.item_id),
+    baitId: bait_id,
     baits: Object.fromEntries(
       baits.data!.map((row) => [row.bait_id, row.quantity]),
     ),
@@ -86,7 +103,8 @@ export async function getGameState(playerId: string): Promise<GameState> {
 }
 
 interface CastRow {
-  rod_id: string;
+  /** Null in the casts of the first version of the game. */
+  tackle: FightGear | null;
   species_id: SpeciesId;
   weight_grams: number;
   seed: number;
@@ -96,25 +114,43 @@ interface CastRow {
 }
 
 function fightSetup(cast: CastRow): FightSetup {
-  const { strength, speed } = findRod(cast.rod_id)!;
   return {
     seed: cast.seed,
     distance: cast.distance,
     grams: cast.weight_grams,
     difficulty: findSpecies(cast.species_id)!.difficulty,
-    rod: { strength, speed },
+    gear: cast.tackle ?? assemble(STARTER, findBait(FREE_BAIT)!),
   };
 }
 
 const isPoint = (value: unknown): value is Point =>
   Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 
-const text = (value: unknown) => (typeof value === "string" ? value : "");
+const isSlot = (value: unknown): value is Slot => SLOTS.includes(value as Slot);
 
 function castIdFrom(value: unknown): string {
-  if (/^[0-9a-f-]{36}$/.test(text(value))) return text(value);
+  if (UUID.test(text(value))) return text(value);
   throw new GameError("Ese pez ya no está.");
 }
+
+/** Everybody owns the parts that cost nothing. */
+const FREE_PARTS = SLOTS.flatMap((slot) => listGear(slot))
+  .filter(({ price }) => price === 0)
+  .map(({ id }) => id);
+
+const putOn = (player: Player, tackle: Tackle) =>
+  call("set_tackle", {
+    p_player: player.id,
+    p_rod: tackle.rod,
+    p_reel: tackle.reel,
+    p_line: tackle.line,
+    p_hook: tackle.hook,
+    p_float: tackle.float,
+    p_free: FREE_PARTS,
+  });
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** Input arrives from the browser, so every handler checks what it uses. */
 type Handlers = {
@@ -135,11 +171,11 @@ export const handlers: Handlers = {
     if (!water.isOnDock(from[0], from[1], 0.2)) {
       throw new GameError("Solo se puede pescar desde el muelle.");
     }
-    const { rodId, baitId } = await getGameState(player.id);
-    const rod = findRod(rodId)!;
+    const { tackle, baitId } = await getGameState(player.id);
     const bait = findBait(baitId)!;
+    const setup = assemble(tackle, bait);
     const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    if (distance > rod.reach + 1 || !water.isFishable(to[0], to[1])) {
+    if (distance > setup.reach + 1 || !water.isFishable(to[0], to[1])) {
       throw new GameError("La línea no cayó en el agua.");
     }
 
@@ -147,23 +183,25 @@ export const handlers: Handlers = {
     const spot = water.spotAt(to[0], to[1]);
     const roll = () => {
       if (!bait.isLure) {
-        const bite = rollBite(bait, distance, random, spot);
-        return { ...bite, distance, after: null, window: strikeWindow(bite.species) };
+        const bite = rollBite(bait, setup, distance, random, spot);
+        return { ...bite, distance, after: null, window: strikeWindow(bite.species, setup) };
       }
-      const attack = rollAttack(bait, distance, retrieveLength(from, to, water.isFishable), random, spot);
+      const length = retrieveLength(from, to, water.isFishable);
+      const attack = rollAttack(bait, setup, distance, length, random, spot);
       return {
         ...attack,
         distance: distance - (attack.after ?? 0),
-        // Nobody reels faster than the rod. The margin covers slow clocks.
-        delay: attack.after === null ? NEVER_MS : Math.round((attack.after / rod.speed) * 900),
+        // Nobody reels faster than their reel. The margin covers slow clocks.
+        delay: attack.after === null ? NEVER_MS : Math.round((attack.after / setup.speed) * 900),
         window: LONGEST_RETRIEVE_MS,
       };
     };
     const bite = roll();
+    const { strength, speed, capacity, hold } = setup;
     const castId = await call<string>("start_cast", {
       p_player: player.id,
       p_scene: sceneId,
-      p_rod: rodId,
+      p_rod: tackle.rod,
       p_bait: baitId,
       p_free_bait: FREE_BAIT,
       p_species: bite.species.id,
@@ -173,6 +211,7 @@ export const handlers: Handlers = {
       p_delay_ms: bite.delay,
       p_window_ms: bite.window,
       p_is_lure: Boolean(bait.isLure),
+      p_tackle: { strength, speed, capacity, hold } satisfies FightGear,
     });
     return {
       castId,
@@ -197,7 +236,7 @@ export const handlers: Handlers = {
     const castId = castIdFrom(input.castId);
     const { data: cast, error } = await getAdminClient()
       .from("casts")
-      .select("rod_id, species_id, weight_grams, seed, distance, hooked_at, status")
+      .select("tackle, species_id, weight_grams, seed, distance, hooked_at, status")
       .eq("player_id", player.id)
       .eq("id", castId)
       .maybeSingle<CastRow>();
@@ -261,15 +300,25 @@ export const handlers: Handlers = {
     return { state: await getGameState(player.id) };
   },
 
-  async "buy-rod"(player, { rodId }) {
-    const rod = findRod(text(rodId));
-    if (!rod) throw new GameError("Esa caña no se vende.");
-    await call("buy_rod", { p_player: player.id, p_rod: rod.id, p_cost: rod.price });
-    return { state: await getGameState(player.id) };
+  async "buy-gear"(player, { slot, id }) {
+    const part = isSlot(slot) ? findGear(slot, text(id)) : undefined;
+    if (!isSlot(slot) || !part || part.price === 0) throw new GameError("Eso no se vende.");
+    await call("buy_gear", { p_player: player.id, p_item: part.id, p_cost: part.price });
+    // It is put on at once if it fits the rest.
+    const { tackle, gear } = await getGameState(player.id);
+    const change = equip(tackle, slot, part.id, gear);
+    const isEquipped = "tackle" in change;
+    if (isEquipped) await putOn(player, change.tackle);
+    return { isEquipped, state: await getGameState(player.id) };
   },
 
-  async "equip-rod"(player, { rodId }) {
-    await call("equip_rod", { p_player: player.id, p_rod: text(rodId) });
+  async "equip-gear"(player, { slot, id }) {
+    const part = isSlot(slot) ? findGear(slot, text(id)) : undefined;
+    const { tackle, gear } = await getGameState(player.id);
+    if (!isSlot(slot) || !part || !isOwned(part, gear)) throw new GameError(REJECTIONS.not_owned);
+    const change = equip(tackle, slot, part.id, gear);
+    if ("problem" in change) throw new GameError(change.problem);
+    await putOn(player, change.tackle);
     return { state: await getGameState(player.id) };
   },
 
@@ -280,5 +329,31 @@ export const handlers: Handlers = {
       p_free_bait: FREE_BAIT,
     });
     return { state: await getGameState(player.id) };
+  },
+  async bet(player, { betId, kind, points, catchId }) {
+    const isPoints = kind === "points";
+    const isValid = isPoints
+      ? Number.isInteger(points) && Number(points) >= POINTS_BET.min && Number(points) <= POINTS_BET.max
+      : Object.hasOwn(STAKES, text(kind)) && Number.isSafeInteger(catchId);
+    if (!isValid || !UUID.test(text(betId))) throw new GameError(REJECTIONS.invalid_bet);
+    // The draw. If this bet had already been placed, the database returns the first one.
+    const section = randomInt(WHEEL.length);
+    const [bet] = await call<BetResult[]>("place_bet", {
+      p_player: player.id,
+      p_bet: betId,
+      p_kind: kind,
+      p_stake: isPoints ? points : null,
+      p_catch: isPoints ? null : catchId,
+      p_section: section,
+      p_multiplier: WHEEL[section],
+    });
+    return {
+      kind: bet.kind,
+      stake: bet.stake,
+      section: bet.section,
+      multiplier: Number(bet.multiplier),
+      payout: bet.payout,
+      state: await getGameState(player.id),
+    };
   },
 };

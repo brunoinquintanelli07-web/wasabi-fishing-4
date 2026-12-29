@@ -4,15 +4,14 @@
  * same steps to know how it ended. Use only + - * / here, because other Math
  * functions may differ between browsers.
  */
-import type { Rod, Species } from "./catalog.ts";
+import type { Species } from "./catalog.ts";
+import type { FightGear } from "./gear.ts";
 
 export const TICKS_PER_SECOND = 30;
 const DT = 1 / TICKS_PER_SECOND;
 /** No fight is longer than this: the fish is exhausted well before. */
 export const MAX_TICKS = 180 * TICKS_PER_SECOND;
 
-/** Line beyond the cast that the fish can take before it runs out. */
-const SPARE_LINE = 14;
 const LANDING_DISTANCE = 1.6;
 /** Seconds over the limit before the line snaps. */
 const SNAP_AFTER = 0.8;
@@ -28,7 +27,7 @@ export interface FightSetup {
   distance: number;
   grams: number;
   difficulty: Species["difficulty"];
-  rod: Pick<Rod, "strength" | "speed">;
+  gear: FightGear;
 }
 
 export type FightResult = "landed" | "snapped" | "shaken" | "spooled";
@@ -60,7 +59,7 @@ function next(fight: Fight): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-/** Pull of a fresh fish at full effort, on the scale of the rods' strength. */
+/** Pull of a fresh fish at full effort, on the scale of the strength of the gear. */
 export function fishPull(grams: number, difficulty: number): number {
   const kilos = grams / 1000;
   return (0.42 + (2.9 * kilos) / (kilos + 4.5) + kilos * 0.05) * (0.8 + difficulty * 0.75);
@@ -84,14 +83,14 @@ export function startFight(setup: FightSetup): Fight {
 }
 
 /** Whether the line gives in even when the player never reels. */
-export function isTooStrong({ grams, difficulty, rod }: FightSetup): boolean {
-  return fishPull(grams, difficulty) * DRAG * 0.85 > rod.strength;
+export function isTooStrong({ grams, difficulty, gear }: FightSetup): boolean {
+  return fishPull(grams, difficulty) * DRAG * 0.85 > gear.strength;
 }
 
 /** Advances one tick. Reeling brings the fish closer but loads the line. */
 export function stepFight(fight: Fight, reeling: boolean): void {
   if (fight.result) return;
-  const { rod, grams, difficulty, distance } = fight.setup;
+  const { gear, grams, difficulty } = fight.setup;
   const kilos = grams / 1000;
 
   if (fight.tick >= fight.phaseEnds) {
@@ -106,14 +105,14 @@ export function stepFight(fight: Fight, reeling: boolean): void {
   const awake = fight.tick < WARM_UP ? 0.35 + (0.65 * fight.tick) / WARM_UP : 1;
   const force =
     fishPull(grams, difficulty) * fight.effort * awake * (0.3 + 0.7 * fight.stamina);
-  const load = force / rod.strength;
+  const load = force / gear.strength;
   // Reeling adds the pull of the reel; letting go leaves only the drag.
   const target = reeling ? load * 1.15 + 0.3 : load * DRAG;
   fight.tension += (target - fight.tension) * (target > fight.tension ? 3.6 : 5) * DT;
 
   if (reeling) {
     const grip = 1 - Math.min(0.9, fight.tension * 0.75);
-    fight.distance -= rod.speed * (0.25 + grip) * DT;
+    fight.distance -= gear.speed * (0.25 + grip) * DT;
   }
   if (fight.running) {
     const swim = (0.8 + difficulty * 1.5) * fight.effort * fight.stamina;
@@ -134,14 +133,14 @@ export function stepFight(fight: Fight, reeling: boolean): void {
   if (fight.strain < 0) fight.strain = 0;
 
   fight.slack +=
-    fight.tension < SLACK_TENSION ? DT / (3.4 - difficulty * 1.6) : -DT * 1.5;
+    fight.tension < SLACK_TENSION ? DT / ((3.4 - difficulty * 1.6) * gear.hold) : -DT * 1.5;
   if (fight.slack < 0) fight.slack = 0;
 
   fight.tick++;
   if (fight.distance <= LANDING_DISTANCE) fight.result = "landed";
   else if (fight.strain >= 1) fight.result = "snapped";
   else if (fight.slack >= 1) fight.result = "shaken";
-  else if (fight.distance > distance + SPARE_LINE) fight.result = "spooled";
+  else if (fight.distance > gear.capacity) fight.result = "spooled";
   else if (fight.tick >= MAX_TICKS) fight.result = "shaken";
 }
 

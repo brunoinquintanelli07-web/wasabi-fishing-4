@@ -26,6 +26,7 @@ interface CatchRow {
   weight_grams: number;
   value: number;
   sold_at: string | null;
+  lost_at: string | null;
   caught_at: string;
   player: { username: string };
   species: { name: string; illustration: string };
@@ -40,7 +41,7 @@ export async function getCatches(
   let query = supabase
     .from("catches")
     .select(
-      "id, weight_grams, value, sold_at, caught_at, player:profiles!inner(username), species!inner(name, illustration)",
+      "id, weight_grams, value, sold_at, lost_at, caught_at, player:profiles!inner(username), species!inner(name, illustration)",
     )
     .order("id", { ascending: false })
     .limit(limit);
@@ -59,7 +60,7 @@ export async function getCatches(
     illustration: row.species.illustration,
     weightGrams: row.weight_grams,
     value: row.value,
-    sold: row.sold_at !== null,
+    status: row.sold_at ? "sold" : row.lost_at ? "lost" : "kept",
     caughtAt: row.caught_at,
   }));
 }

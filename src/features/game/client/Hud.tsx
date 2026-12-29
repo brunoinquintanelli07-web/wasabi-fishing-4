@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import { CoinIcon, SoundIcon, StarIcon } from "@/components/icons";
 import { FishIllustration } from "@/features/scoreboard/FishIllustration";
 import { formatWeight } from "@/features/scoreboard/format";
-import { findBait, findRod, findSpecies, illustrationOf, pictureOf } from "../catalog";
+import { findBait, findSpecies, illustrationOf, pictureOf } from "../catalog";
+import { partOf } from "../gear";
 import styles from "./Hud.module.css";
 import type { FishingSession, Panel, Phase, View } from "./session";
 import type { VenueKind } from "@/features/venues/plans";
@@ -36,7 +37,7 @@ interface HudProps {
 export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
   const { phase, game, message, caught, panel } = view;
   const isFree = useIsMouseFree(surface);
-  const rod = findRod(game.rodId)!;
+  const rod = partOf(game.tackle, "rod");
   const bait = findBait(game.baitId)!;
   const isAttack = phase === "hooking" && Boolean(bait.isLure);
   const hint =
@@ -87,7 +88,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
         </span>
       </button>
 
-      {phase !== "caught" && !panel && <span className={styles.sight} aria-hidden="true" />}
+      {phase !== "caught" && !panel && !view.spin && <span className={styles.sight} aria-hidden="true" />}
 
       <div className={styles.bottom}>
         {message && (
@@ -98,7 +99,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
         {phase === "charging" && <PowerBar session={session} />}
         {phase === "retrieving" && <LureMeter session={session} />}
         {phase === "fighting" && <TensionBar session={session} />}
-        {view.near && phase === "ready" && !panel && (
+        {view.near && phase === "ready" && !panel && !view.spin && (
           <Prompt near={view.near} session={session} isDancing={view.isDancing} onUse={onUse} onSongs={() => onToggle("radio")} />
         )}
         {hint && !message && !panel && (
@@ -133,7 +134,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
 const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
   fishmonger: "Vender peces",
   tackle: "Ver la tienda",
-  casino: "Girar la rueda",
+  casino: "Apostar en la rueda",
   dj: "Pedir otro tema",
 };
 

@@ -1,3 +1,4 @@
+import { playResult, playWheel } from "./effects";
 import { listOwnSongs, type OwnSong } from "./library";
 import { CLUB_SONGS, fetchSong, RADIO_SONGS, type Song } from "./songs";
 
@@ -208,6 +209,16 @@ export class SoundSystem {
     } catch {
       // It is only kept until the page is closed.
     }
+  }
+
+  // --- Casino ---------------------------------------------------------------
+
+  playWheel(seconds: number, pegs: number, slowdown: number) {
+    if (this.master) playWheel(this.master, seconds, pegs, slowdown);
+  }
+
+  playResult(isWin: boolean) {
+    if (this.master) playResult(this.master, isWin);
   }
 
   // --- Radio ------------------------------------------------------------------

@@ -3,6 +3,8 @@ import { formatDate, formatPoints, formatWeight } from "./format";
 import styles from "./lists.module.css";
 import type { Catch } from "./types";
 
+const LABELS = { kept: "Sin vender", lost: "Perdido en el casino" };
+
 export function CatchList({ catches }: { catches: Catch[] }) {
   if (catches.length === 0) {
     return (
@@ -24,7 +26,7 @@ export function CatchList({ catches }: { catches: Catch[] }) {
             </p>
           </div>
           <div className={styles.result}>
-            <p className={styles.points}>{entry.sold ? formatPoints(entry.value) : "Sin vender"}</p>
+            <p className={styles.points}>{entry.status === "sold" ? formatPoints(entry.value) : LABELS[entry.status]}</p>
             <p>{formatWeight(entry.weightGrams)}</p>
           </div>
         </li>

@@ -17,7 +17,7 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Pesca solo desde el muelle: lanzamiento, pique, enganche, tensión y pérdida
 - [x] Pesca con señuelo: sin boya, se tira y se trae, y el pez ataca en movimiento
 - [x] Diez especies de agua dulce de Uruguay, con peso, rareza, dificultad e ilustración
-- [x] Cinco carnadas y cinco cañas con efecto real
+- [x] Carnadas y cañas con efecto real
 - [x] Vender, comprar y equipar
 - [x] Wasabi Coins y puntos permanentes
 - [x] HUD, ranking e historial con P, y controles táctiles
@@ -41,9 +41,10 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 
 ### Etapa 2: equipo por componentes y casino
 
-- [ ] Reeles, tanzas, anzuelos y boyas con efecto real y compatibilidad
-- [ ] Mochila por categorías, comparación y configuración activa
-- [ ] Casino: apostar peces o puntos en la rueda, con sorteo en el servidor
+- [x] Reeles, tanzas, anzuelos y boyas con efecto real y compatibilidad
+- [x] Tres señuelos más: cucharita, ranita y jig
+- [x] Mochila por categorías, comparación y configuración activa
+- [x] Casino: apostar peces o puntos en la rueda, con sorteo en el servidor
 
 ## Después
 

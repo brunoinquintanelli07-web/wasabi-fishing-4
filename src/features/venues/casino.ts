@@ -2,14 +2,10 @@ import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Plane
 import { Figure, idle } from "@/components/three/figure";
 import { createRandom } from "@/components/three/noise";
 import { canvasTexture, createCanvas } from "@/components/three/textures";
-import { WHEEL } from "@/features/game/casino";
+import { PRIZE_COLORS, WHEEL, WHEEL_SLOWDOWN, WHEEL_TURNS } from "@/features/game/casino";
 import { createNeon, gameFont, Pieces, type KitMaterials, type VenueModel } from "./kit";
 
 const RADIUS = 0.92;
-/** The same colours as the wheel of the panel. */
-export const PRIZE_COLORS: Record<string, string> = {
-  "0": "#1d2b27", "1.4": "#2f7d5c", "1.6": "#c2512f", "1.8": "#d59a2b", "2": "#bcd65f",
-};
 
 function createWheelTexture() {
   const size = 1024;
@@ -99,7 +95,7 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
   const centre = new Vector3(0, 1.98, -4.56);
   const wheel = new Group();
   wheel.position.copy(centre);
-  const disc = new Mesh(new CircleGeometry(RADIUS, 72), materials.lit(new MeshPhysicalMaterial({ map: createWheelTexture(), roughness: 0.35, clearcoat: 0.7 })));
+  const disc = new Mesh(new CircleGeometry(RADIUS, 72), materials.lit(new MeshPhysicalMaterial({ map: createWheelTexture(), roughness: 0.85, clearcoat: 0.12, clearcoatRoughness: 0.4 })));
   disc.position.z = 0.045;
   wheel.add(disc);
   const parts = new Pieces(random);
@@ -223,13 +219,13 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
       const slice = (Math.PI * 2) / WHEEL.length;
       const from = wheel.rotation.z % (Math.PI * 2);
       // Sections run clockwise, so turning the wheel by `section` slices brings it up.
-      const to = Math.PI * 2 * 6 + section * slice;
+      const to = Math.PI * 2 * WHEEL_TURNS + section * slice;
       turn = { from, to, start: now, seconds };
     },
     update(time) {
       now = time;
       const t = Math.min(1, (time - turn.start) / turn.seconds);
-      wheel.rotation.z = turn.from + (turn.to - turn.from) * (1 - (1 - t) ** 3.2);
+      wheel.rotation.z = turn.from + (turn.to - turn.from) * (1 - (1 - t) ** WHEEL_SLOWDOWN);
       idle(croupier, time, 4.1);
     },
   };

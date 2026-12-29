@@ -1,10 +1,12 @@
 import { Group, Vector3 } from "three";
 import { Figure, idle } from "@/components/three/figure";
 import { createRandom } from "@/components/three/noise";
-import { RODS } from "@/features/game/catalog";
+import { BAITS } from "@/features/game/catalog";
+import { GEAR } from "@/features/game/gear";
 import { createLure } from "@/features/game/client/effects";
 import { createSign, Pieces, type KitMaterials, type VenueModel } from "./kit";
 
+const LURES = BAITS.filter((bait) => "isLure" in bait);
 const LINES = ["#e8e4d4", "#7fc4b8", "#e0b04a", "#c0523f", "#3d6fa3", "#6b7f3a"];
 
 /** Counter, rack of rods and shelves of tackle. It sells equipment. */
@@ -54,7 +56,7 @@ export function createTackleShop(materials: KitMaterials, ceiling: number): Venu
     pieces.board([0.158, 2.9, 0.03], [-3.5 + (i + 0.5) * 0.159, 1.45, -3.46], pick(["#6d4c36", "#7a573d", "#634431", "#725139"]));
   }
   for (const y of [0.42, 1.75]) pieces.board([3, 0.1, 0.1], [0, y, -3.36], "#4a3324");
-  RODS.forEach((rod, i) => {
+  GEAR.rod.forEach((rod, i) => {
     for (const dx of [-0.14, 0.14]) {
       const x = -1.2 + i * 0.6 + dx;
       const top = 2.55 + random.range(-0.08, 0.1);
@@ -112,7 +114,7 @@ export function createTackleShop(materials: KitMaterials, ceiling: number): Venu
   metal.tube(loop, 0.009, 0.009, 7, "#9aa6a2");
   pieces.log([-3.4, 1.49, 0.02], [-3.4, 1.05, 0.04], 0.016, "#a87444", 8);
   for (let i = 0; i < 9; i++) {
-    const lure = createLure();
+    const lure = createLure(LURES[i % LURES.length].id);
     const x = -2.6 + i * 0.65;
     const drop = 0.2 + ((i * 7) % 4) * 0.05;
     paint.tube([new Vector3(x, 2.4, -0.1), new Vector3(x, 2.4 - drop, -0.1)], 0.002, 0.002, 4, "#e8e4d4");

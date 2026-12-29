@@ -5,11 +5,22 @@ import { biteChances, retrieveLength, rollAttack, rollBite } from "../src/featur
 import {
   BAITS,
   fishValue,
-  RODS,
   SPECIES,
-  type Rod,
+  type Bait,
   type Species,
 } from "../src/features/game/catalog.ts";
+import { payout, POINTS_BET, PRIZE_COLORS, WHEEL } from "../src/features/game/casino.ts";
+import {
+  assemble,
+  equip,
+  findMismatch,
+  GEAR,
+  listGear,
+  SLOTS,
+  STARTER,
+  type Slot,
+  type Tackle,
+} from "../src/features/game/gear.ts";
 import {
   replayFight,
   startFight,
@@ -30,16 +41,22 @@ import {
 import { createRandom } from "../src/components/three/noise.ts";
 
 const species = (id: string) => SPECIES.find((it) => it.id === id) as Species;
-const rod = (id: string) => RODS.find((it) => it.id === id) as Rod;
+const bait = (id: string) => BAITS.find((it) => it.id === id) as Bait;
 
-function setup(fish: Species, share: number, rodId: string, seed: number): FightSetup {
+/** Each rod with the reel and the line made for it, as it used to be sold. */
+const KITS: Tackle[] = GEAR.rod.map((rod, i) => ({
+  ...STARTER, rod: rod.id, reel: GEAR.reel[i].id, line: GEAR.line[i].id,
+}));
+const kit = (rodId: string) => KITS.find((it) => it.rod === rodId)!;
+
+function setup(fish: Species, share: number, rodId: string, seed: number, changes?: Partial<Tackle>): FightSetup {
   const [min, max] = fish.weight;
   return {
     seed,
     distance: 8,
     grams: min + (max - min) * share,
     difficulty: fish.difficulty,
-    rod: rod(rodId),
+    gear: assemble({ ...kit(rodId), ...changes }, bait("pan")),
   };
 }
 
@@ -60,8 +77,8 @@ function play(options: FightSetup) {
   return { fight, toggles };
 }
 
-const wins = (fish: Species, share: number, rodId: string) =>
-  Array.from({ length: 60 }, (_, i) => play(setup(fish, share, rodId, i * 7919)))
+const wins = (fish: Species, share: number, rodId: string, changes?: Partial<Tackle>) =>
+  Array.from({ length: 60 }, (_, i) => play(setup(fish, share, rodId, i * 7919, changes)))
     .filter(({ fight }) => fight.result === "landed").length;
 
 test("the server replays a fight exactly as it was played", () => {
@@ -97,13 +114,88 @@ test("the first rod lands small fish but not a dorado", () => {
 });
 
 test("each better rod reaches further and lands bigger fish", () => {
-  for (let i = 1; i < RODS.length; i++) {
-    assert.ok(RODS[i].reach > RODS[i - 1].reach);
-    assert.ok(RODS[i].strength > RODS[i - 1].strength);
-    assert.ok(RODS[i].price > RODS[i - 1].price);
+  for (let i = 1; i < KITS.length; i++) {
+    const [worse, better] = [KITS[i - 1], KITS[i]].map((tackle) => assemble(tackle, bait("pan")));
+    assert.ok(better.reach > worse.reach);
+    assert.ok(better.strength > worse.strength);
+    assert.ok(better.speed > worse.speed);
+    assert.ok(GEAR.rod[i].price > GEAR.rod[i - 1].price);
   }
   assert.ok(wins(species("dorado"), 0.6, "spinning") > wins(species("dorado"), 0.6, "telescopica"));
   assert.ok(wins(species("surubi"), 0.6, "surubicera") > 50);
+});
+
+test("every part of the equipment matters", () => {
+  const strong = assemble(kit("surubicera"), bait("pan"));
+  // The weakest part decides, and a small spool shortens the cast.
+  assert.equal(assemble({ ...kit("surubicera"), line: "nylon" }, bait("pan")).strength, 1);
+  assert.ok(assemble({ ...kit("surubicera"), reel: "reel-de-pasta", line: "nylon" }, bait("pan")).reach < strong.reach);
+  assert.ok(assemble({ ...STARTER, float: "luminosa" }, bait("pan")).appeal > assemble(STARTER, bait("pan")).appeal);
+  assert.equal(wins(species("dorado"), 0.3, "baitcasting", { line: "nylon", reel: "reel-de-pasta" }), 0);
+  // A better hook never lands fewer fish than the free one.
+  for (const id of ["boga", "tararira", "dorado"]) {
+    assert.ok(wins(species(id), 0.5, "spinning", { hook: "forjado" }) >= wins(species(id), 0.5, "spinning"), id);
+  }
+  // Lures bring their own hooks and go without a float.
+  const lure = bait("senuelo");
+  assert.deepEqual(assemble({ ...STARTER, hook: "forjado", float: "luminosa" }, lure), assemble(STARTER, lure));
+});
+
+test("incompatible parts are rejected and lighter ones adjust the rest", () => {
+  const owned = SLOTS.flatMap((slot) => listGear(slot).map(({ id }) => id));
+  assert.equal(findMismatch(STARTER), null);
+  for (const tackle of KITS) assert.equal(findMismatch(tackle), null, tackle.rod);
+  assert.ok("problem" in equip(STARTER, "reel", "rotativo", owned));
+  assert.ok("problem" in equip(STARTER, "line", "trenzado", owned));
+  const lighter = equip(kit("surubicera"), "rod", "telescopica", owned);
+  assert.deepEqual("tackle" in lighter && [lighter.tackle.reel, lighter.tackle.line], ["frontal-2000", "monofilamento"]);
+  // Only with parts that the player has.
+  const poor = equip(kit("surubicera"), "rod", "telescopica", ["telescopica"]);
+  assert.deepEqual("tackle" in poor && [poor.tackle.reel, poor.tackle.line], ["reel-de-pasta", "nylon"]);
+  // Whatever is put on, the result always works.
+  for (const start of [STARTER, ...KITS]) {
+    for (const slot of SLOTS) {
+      for (const { id } of listGear(slot)) {
+        const change = equip(start, slot, id, owned);
+        if ("tackle" in change) assert.equal(findMismatch(change.tackle), null, `${start.rod} ${id}`);
+      }
+    }
+  }
+});
+
+test("every item has its own id, its picture and a free first option", () => {
+  const ids = [...BAITS.map(({ id }) => id as string), ...SLOTS.flatMap((slot) => listGear(slot).map(({ id }) => id))];
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ids) assert.ok(existsSync(`public/equipo/${id}.svg`), id);
+  for (const slot of SLOTS as Slot[]) {
+    const [first, ...rest] = listGear(slot);
+    assert.equal(first.price, 0);
+    assert.equal(first.id, STARTER[slot]);
+    assert.ok(rest.every(({ price }) => price > 0));
+  }
+});
+
+test("players who had a rod keep a reel and a line of its size", () => {
+  const sql = readFileSync("supabase/migrations/20270101000000_create_tackle_and_bets.sql", "utf8");
+  for (const { rod, reel, line } of KITS.slice(1)) {
+    assert.ok(sql.includes(`('${rod}', array['${reel}', '${line}'])`), rod);
+    assert.ok(sql.includes(`('${rod}', '${reel}', '${line}')`), rod);
+  }
+  for (const [slot, id] of Object.entries(STARTER)) {
+    if (slot !== "rod") assert.ok(sql.includes(`${slot}_id text not null default '${id}'`), id);
+  }
+});
+
+test("the wheel pays between 1.4 and 2 times and favours the house a little", () => {
+  const prizes = WHEEL.filter((prize) => prize > 0);
+  assert.equal(Math.min(...prizes), 1.4);
+  assert.equal(Math.max(...prizes), 2);
+  assert.ok(WHEEL.some((prize) => prize === 0));
+  const average = WHEEL.reduce<number>((sum, prize) => sum + prize, 0) / WHEEL.length;
+  assert.ok(average > 0.85 && average < 1, String(average));
+  // Even the smallest win brings back more than it cost.
+  assert.ok(payout(POINTS_BET.min, 1.4) > POINTS_BET.min);
+  for (const prize of WHEEL) assert.ok(PRIZE_COLORS[prize]);
 });
 
 test("reeling without rest snaps the line with a strong fish", () => {
@@ -133,7 +225,7 @@ test("a lure is attacked on its way back, never before it moves nor at the dock"
   const count = (distance: number) => {
     let attacks = 0;
     for (let i = 0; i < 3000; i++) {
-      const { after } = rollAttack(lure, distance, distance - 2, random);
+      const { after } = rollAttack(lure, assemble(STARTER, lure), distance, distance - 2, random);
       if (after === null) continue;
       attacks++;
       assert.ok(after >= 1);
@@ -158,14 +250,29 @@ test("a lure swims until the dock stops it", () => {
 test("weights stay within the species and prices grow with weight", () => {
   const random = createRandom(11).next;
   for (let i = 0; i < 4000; i++) {
-    const { species: fish, grams, delay } = rollBite(BAITS[i % BAITS.length], i % 22, random);
+    const used = BAITS[i % BAITS.length];
+    const { species: fish, grams, delay } = rollBite(used, assemble(KITS[i % KITS.length], used), i % 22, random);
     assert.ok(grams >= fish.weight[0] && grams <= fish.weight[1]);
-    assert.ok(delay > 2000 && delay <= 11000);
+    assert.ok(delay > 1500 && delay <= 11000);
     assert.ok(fishValue(fish, grams) >= 1);
   }
   for (const fish of SPECIES) {
     assert.ok(fishValue(fish, fish.weight[1]) > fishValue(fish, fish.weight[0]));
   }
+});
+
+test("a big hook keeps small fish away", () => {
+  const average = (hook: string) => {
+    const random = createRandom(5).next;
+    const used = assemble({ ...STARTER, hook }, bait("lombriz"));
+    let share = 0;
+    for (let i = 0; i < 3000; i++) {
+      const { species: fish, grams } = rollBite(bait("lombriz"), used, 9, random);
+      share += (grams - fish.weight[0]) / (fish.weight[1] - fish.weight[0]) / 3000;
+    }
+    return share;
+  };
+  assert.ok(average("forjado") > average("alambre") * 1.1);
 });
 
 test("every species has its row in the database and its drawing", () => {
@@ -202,7 +309,7 @@ test("every establishment and fishing spot is reached on foot", () => {
   for (const { kind, x, z, radius } of VENUES) {
     assert.ok(places.some((place) => Math.hypot(place[0] - x, place[1] - z) < radius * 0.8), kind);
   }
-  const longest = RODS[RODS.length - 1].reach;
+  const longest = GEAR.rod[GEAR.rod.length - 1].reach;
   for (const { id, x, z, radius } of FISHING_SPOTS) {
     assert.ok(isFishable(x, z), id);
     assert.equal(spotAt(x + radius * 0.9, z)?.id, id);

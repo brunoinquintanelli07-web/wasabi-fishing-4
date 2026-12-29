@@ -15,7 +15,8 @@ export interface Catch {
   weightGrams: number;
   /** Coins and points that the fish gives when it is sold. */
   value: number;
-  sold: boolean;
+  /** Kept in the backpack until it is sold, or lost in the casino. */
+  status: "kept" | "sold" | "lost";
   /** ISO 8601. */
   caughtAt: string;
 }

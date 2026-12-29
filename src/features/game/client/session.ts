@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { retrieveLength } from "../bite";
-import { BAITS, findBait, findRod } from "../catalog";
+import { WHEEL, WHEEL_SLOWDOWN, WHEEL_TURNS } from "../casino";
+import { BAITS, findBait, findSpecies } from "../catalog";
 import {
   isTooStrong,
   startFight,
@@ -9,9 +10,10 @@ import {
   type Fight,
   type FightResult,
 } from "../fight";
+import { assemble, findGear, SLOT_NAMES, type Setup, type Slot } from "../gear";
 import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Venue, VenueKind } from "@/features/venues/plans";
-import type { FishingSpot, GameState, StoredFish } from "../types";
+import type { BetResult, FishingSpot, GameState, StoredFish } from "../types";
 import { act, RequestError } from "./api";
 
 export type Phase =
@@ -28,7 +30,10 @@ export type Phase =
 
 /** Panels opened from anywhere with a key, and those of an establishment. */
 export type FreePanel = "ranking" | "backpack" | "map";
-export type Panel = FreePanel | "fishmonger" | "tackle" | "radio" | null;
+export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "radio" | null;
+
+/** What a player puts on the wheel. */
+export type Stake = { kind: "points"; points: number } | { kind: "fish"; catchId: number };
 
 /** What React shows. Values that change on every frame live in the session. */
 export interface View {
@@ -41,6 +46,8 @@ export interface View {
   isDancing: boolean;
   message: { text: string; bad: boolean } | null;
   caught: StoredFish | null;
+  /** A bet in progress. The section is known when the server answers. */
+  spin: { section: number | null } | null;
   /** A purchase, a sale or a change of equipment is being saved. */
   busy: boolean;
   signedOut: boolean;
@@ -61,6 +68,7 @@ const SHORTEST_CAST = 3.5;
 const CHARGE_SECONDS = 1.25;
 const FLIGHT_SECONDS = 1;
 const MESSAGE_MS = 4500;
+export const SPIN_SECONDS = 5;
 /** An attack is seen for this long, even when the server answers sooner. */
 const ATTACK_MS = 600;
 /** Metres before the attack in which the fish swims behind the lure. */
@@ -70,8 +78,27 @@ const LURE_DEPTH = { swimming: 0.008, resting: -0.9 };
 const ENDINGS: Record<Exclude<FightResult, "landed">, string> = {
   snapped: "Se cortó la tanza. Soltá cuando la tensión llegue al rojo.",
   shaken: "Se desenganchó. No dejes la línea floja tanto tiempo.",
-  spooled: "Se llevó toda la línea. Hace falta una caña más fuerte.",
+  spooled: "Se llevó toda la línea. Hace falta un reel con más metros.",
 };
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Tries again once. Only for requests that the server applies one time. */
+const insist = <T>(request: () => Promise<T>): Promise<T> =>
+  request().catch(async (error) => {
+    if (error instanceof RequestError && error.signedOut) throw error;
+    await wait(1200);
+    return request();
+  });
+
+const multiplier = new Intl.NumberFormat("es-UY");
+
+function describeBet({ kind, stake, multiplier: prize, payout }: BetResult, fish: string): string {
+  if (payout === 0) return kind === "points" ? `Salió 0. Perdiste ${stake} puntos.` : `Salió 0. Perdiste tu ${fish}.`;
+  return kind === "points"
+    ? `¡Salió ${multiplier.format(prize)}x! Apostaste ${stake} y volvieron ${payout} puntos.`
+    : `¡Salió ${multiplier.format(prize)}x! Tu ${fish} valía ${stake} y ahora vale ${payout}.`;
+}
 
 /**
  * One player's fishing: from charging the cast to storing the fish. The server
@@ -117,7 +144,7 @@ export class FishingSession {
     this.sounds = sounds;
     this.view = {
       phase: "ready", game, panel: null, near: null, isIndoors: false, isDancing: false, message: null, caught: null,
-      busy: false, signedOut: false,
+      spin: null, busy: false, signedOut: false,
     };
   }
 
@@ -148,8 +175,14 @@ export class FishingSession {
     this.say(known ? error.message : "Algo falló. Probá de nuevo.", true);
   }
 
-  get rod() {
-    return findRod(this.view.game.rodId)!;
+  private assembled: { game: GameState; setup: Setup } | null = null;
+  /** What the equipment in use can do. */
+  get setup(): Setup {
+    const { game } = this.view;
+    if (this.assembled?.game !== game) {
+      this.assembled = { game, setup: assemble(game.tackle, findBait(game.baitId)!) };
+    }
+    return this.assembled!.setup;
   }
 
   /** Lures are fished without a float. */
@@ -180,10 +213,10 @@ export class FishingSession {
     let near: VenueKind | null = null;
     if (!this.isAnchored) {
       let nearest = Infinity;
-      for (const { kind, x, z, radius } of this.place.venues) {
-        const [dx, dz] = [x - this.player.x, z - this.player.z];
-        const distance = Math.hypot(dx, dz);
-        const isAhead = distance < 0.7 || (dx * this.heading.x + dz * this.heading.z) / distance > 0.1;
+      for (const { kind, x, z, radius, look } of this.place.venues) {
+        const distance = Math.hypot(x - this.player.x, z - this.player.z);
+        const [dx, dz] = [(look?.x ?? x) - this.player.x, (look?.z ?? z) - this.player.z];
+        const isAhead = (!look && distance < 0.7) || (dx * this.heading.x + dz * this.heading.z) / Math.hypot(dx, dz) > 0.1;
         if (distance > radius || distance > nearest || !isAhead) continue;
         nearest = distance;
         near = kind;
@@ -195,14 +228,13 @@ export class FishingSession {
 
   /** The F key. */
   use() {
-    const { near, isDancing, phase } = this.view;
-    if (!near || phase === "charging") return;
+    const { near, isDancing, phase, spin } = this.view;
+    if (!near || spin || phase === "charging") return;
     if (near === "radio") this.sounds.toggleRadio();
     else if (near === "dj") {
       this.sounds.nextClubSong();
       this.say(`El DJ puso «${this.sounds.clubTitle}».`);
     } else if (near === "dance") this.set({ isDancing: !isDancing });
-    else if (near === "casino") this.say("La ruleta todavía no abrió. Volvé pronto.");
     else this.openPanel(near);
   }
 
@@ -210,11 +242,41 @@ export class FishingSession {
     if (this.view.isDancing) this.set({ isDancing: false });
   }
 
+  /** Where to stand and look while the wheel turns. */
+  get stage(): Venue | null {
+    if (!this.view.spin) return null;
+    return this.place.venues.find(({ kind }) => kind === "casino") ?? null;
+  }
+
+  /**
+   * One turn of the wheel. The server has already decided when it starts to
+   * turn; the player finds out when it stops.
+   */
+  async bet(stake: Stake) {
+    if (this.view.busy) return;
+    const fish = stake.kind === "fish" && this.view.game.fish.find(({ id }) => id === stake.catchId);
+    const input = { betId: crypto.randomUUID(), ...stake };
+    this.set({ panel: null, busy: true, message: null, spin: { section: null } });
+    try {
+      const { state, ...result } = await insist(() => act("bet", input));
+      this.set({ spin: { section: result.section } });
+      this.sounds.playWheel(SPIN_SECONDS, WHEEL_TURNS * WHEEL.length + result.section, WHEEL_SLOWDOWN);
+      await wait(SPIN_SECONDS * 1000 + 300);
+      this.sounds.playResult(result.payout > 0);
+      this.set({ game: state });
+      this.say(describeBet(result, fish ? findSpecies(fish.speciesId)!.name.toLowerCase() : ""), result.payout === 0);
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.set({ busy: false, spin: null });
+    }
+  }
+
   // --- The action button: hold to charge and to reel, press to strike ---------
 
   press() {
-    const { phase, panel } = this.view;
-    if (panel) return;
+    const { phase, panel, spin } = this.view;
+    if (panel || spin) return;
     this.isHeld = true;
     if (phase === "ready") {
       if (this.view.isIndoors) {
@@ -251,7 +313,7 @@ export class FishingSession {
 
   /** Point of the water where the line falls with the current power. */
   aim(): Vector3 {
-    const reach = this.rod.reach;
+    const { reach } = this.setup;
     const distance = SHORTEST_CAST + (reach - SHORTEST_CAST) * this.power;
     return this.target.copy(this.player).addScaledVector(this.heading, distance).setY(0);
   }
@@ -297,7 +359,7 @@ export class FishingSession {
     try {
       const [{ fight }] = await Promise.all([
         act("hook", { castId: this.castId }),
-        new Promise((resolve) => setTimeout(resolve, this.isLure ? ATTACK_MS : 0)),
+        wait(this.isLure ? ATTACK_MS : 0),
       ]);
       if (cast !== this.casts) return;
       if (!fight) {
@@ -328,10 +390,7 @@ export class FishingSession {
     const input = { castId: this.castId, toggles: this.toggles };
     try {
       // Safe to repeat: a cast stores one fish at most.
-      const { result, fish, state } = await act("finish", input).catch((error) => {
-        if (error instanceof RequestError && error.signedOut) throw error;
-        return new Promise((resolve) => setTimeout(resolve, 1200)).then(() => act("finish", input));
-      });
+      const { result, fish, state } = await insist(() => act("finish", input));
       const tooStrong = this.fight && isTooStrong(this.fight.setup);
       const lostLure = this.isLure && (result === "snapped" || result === "spooled");
       this.fight = null;
@@ -340,7 +399,7 @@ export class FishingSession {
       if (!fish && result !== "landed") {
         const ending =
           result === "snapped" && tooStrong
-            ? "Se cortó la tanza. Ese pez pide una caña más resistente."
+            ? "Se cortó la tanza. Ese pez pide caña y tanza más resistentes."
             : ENDINGS[result];
         this.say(lostLure ? `${ending} Perdiste el señuelo.` : ending, true);
       }
@@ -398,7 +457,7 @@ export class FishingSession {
     lure.y += Math.min(climb, Math.max(-climb, depth - lure.y));
     if (!this.reeling) return;
 
-    const metres = this.rod.speed * delta;
+    const metres = this.setup.speed * delta;
     const share = metres / Math.max(metres, Math.hypot(player.x - lure.x, player.z - lure.z));
     lure.x += (player.x - lure.x) * share;
     lure.z += (player.z - lure.z) * share;
@@ -453,14 +512,19 @@ export class FishingSession {
     return this.change(() => act("buy-bait", { baitId }), `Compraste ${bait.pack} de ${bait.name.toLowerCase()}.`);
   }
 
-  buyRod(rodId: string) {
+  buyGear(slot: Slot, id: string) {
     if (this.isBusyFishing) return;
-    return this.change(() => act("buy-rod", { rodId }), `${findRod(rodId)!.name}: comprada y en tus manos.`);
+    return this.change(async () => {
+      const { isEquipped, state } = await act("buy-gear", { slot, id });
+      const { name } = findGear(slot, id)!;
+      this.say(isEquipped ? `Compraste ${name} y ya está en uso.` : `Compraste ${name}. Está en la mochila: no va con tu equipo de ahora.`);
+      return { state };
+    });
   }
 
-  equipRod(rodId: string) {
+  equipGear(slot: Slot, id: string) {
     if (this.isBusyFishing) return;
-    return this.change(() => act("equip-rod", { rodId }));
+    return this.change(() => act("equip-gear", { slot, id }), `${SLOT_NAMES[slot].one} en uso: ${findGear(slot, id)!.name}.`);
   }
 
   equipBait(baitId: string) {

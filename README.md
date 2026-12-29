@@ -42,7 +42,8 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | Cambiar carnada | Q | Tocar el equipo |
 | Mochila | E | Mochila |
 | Mapa | M | Mapa |
-| Usar un mostrador o la radio | F | Botón que aparece al acercarse |
+| Usar una tienda, el casino, la radio o la pista | F | Botón que aparece al acercarse |
+| Canciones, junto a la radio | R | Canciones |
 | Silenciar | N | Parlante |
 | Ranking e historial | P | Ranking |
 

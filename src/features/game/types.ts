@@ -1,5 +1,7 @@
-import type { BaitId, RodId, SpeciesId } from "./catalog.ts";
+import type { StakeKind } from "./casino.ts";
+import type { BaitId, SpeciesId } from "./catalog.ts";
 import type { FightResult, FightSetup } from "./fight.ts";
+import type { Slot, Tackle } from "./gear.ts";
 
 export interface StoredFish {
   id: number;
@@ -12,11 +14,13 @@ export interface StoredFish {
 export interface GameState {
   coins: number;
   points: number;
-  rodId: RodId;
+  /** Parts in use. */
+  tackle: Tackle;
+  /** Parts bought. Those that cost nothing are not listed. */
+  gear: string[];
   baitId: BaitId;
-  rods: RodId[];
   baits: Partial<Record<BaitId, number>>;
-  /** Caught and not sold yet, newest first. */
+  /** Caught and neither sold nor lost, newest first. */
   fish: StoredFish[];
 }
 
@@ -62,9 +66,27 @@ export interface GameActions {
     output: { earned: number; state: GameState };
   };
   "buy-bait": { input: { baitId: string }; output: { state: GameState } };
-  "buy-rod": { input: { rodId: string }; output: { state: GameState } };
-  "equip-rod": { input: { rodId: string }; output: { state: GameState } };
+  "buy-gear": {
+    input: { slot: Slot; id: string };
+    /** False when it does not fit the rest of the equipment, so it goes to the backpack. */
+    output: { isEquipped: boolean; state: GameState };
+  };
+  "equip-gear": { input: { slot: Slot; id: string }; output: { state: GameState } };
+  bet: {
+    /** `betId` makes it safe to repeat: the same id is always the same bet. */
+    input: { betId: string; kind: StakeKind; points?: number; catchId?: number };
+    output: BetResult & { state: GameState };
+  };
   "equip-bait": { input: { baitId: string }; output: { state: GameState } };
+}
+
+export interface BetResult {
+  kind: StakeKind;
+  stake: number;
+  /** Position in WHEEL where it stopped. */
+  section: number;
+  multiplier: number;
+  payout: number;
 }
 
 export type GameAction = keyof GameActions;

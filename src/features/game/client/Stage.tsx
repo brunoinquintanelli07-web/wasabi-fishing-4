@@ -7,7 +7,7 @@ import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
 import { PLAYER_LAYER, Rig } from "./Rig";
-import type { FishingSession, Place } from "./session";
+import { SPIN_SECONDS, type FishingSession, type Place } from "./session";
 
 export interface World {
   root: Group;
@@ -79,12 +79,26 @@ class Walker {
     controls.pitch = -0.04;
   }
 
+  /** Steps back and turns towards something that is happening. */
+  private watch({ x, z, look }: NonNullable<FishingSession["stage"]>, delta: number, controls: Controls) {
+    const { position } = this;
+    position.x = MathUtils.damp(position.x, x, 3, delta);
+    position.z = MathUtils.damp(position.z, z, 3, delta);
+    if (!look) return;
+    const [dx, dz] = [position.x - look.x, position.z - look.z];
+    const turn = Math.atan2(dx, dz) - controls.yaw;
+    // The short way round.
+    controls.yaw = MathUtils.damp(controls.yaw, controls.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)), 5, delta);
+    controls.pitch = MathUtils.damp(controls.pitch, Math.atan2(look.y - EYES, Math.hypot(dx, dz)), 5, delta);
+  }
+
   /** Returns the walking speed. */
   update(delta: number, camera: Camera, controls: Controls, session: FishingSession) {
     controls.update(delta);
-    const isStill = session.isAnchored || session.getView().panel !== null;
+    const isStill = session.isAnchored || session.getView().panel !== null || session.stage !== null;
     const move = isStill ? { x: 0, y: 0 } : controls.move();
     if (move.x || move.y) session.stopDancing();
+    if (session.stage) this.watch(session.stage, delta, controls);
     const sin = Math.sin(controls.yaw);
     const cos = Math.cos(controls.yaw);
     const goalX = (move.x * cos - move.y * sin) * WALK_SPEED;
@@ -160,6 +174,15 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
     const show = () => world.setRadio(sounds.getView().isOn);
     show();
     return sounds.subscribe(show);
+  }, [session, world]);
+
+  useEffect(() => {
+    let last: number | null = null;
+    return session.subscribe(() => {
+      const section = session.getView().spin?.section ?? null;
+      if (section !== null && last === null) world.spinWheel(section, SPIN_SECONDS);
+      last = section;
+    });
   }, [session, world]);
 
   useFrame(({ clock }, frame) => {

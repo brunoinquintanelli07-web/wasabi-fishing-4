@@ -5,6 +5,7 @@ import {
   type BaitId,
   type Species,
 } from "./catalog.ts";
+import type { Setup } from "./gear.ts";
 import type { FishingSpot, Point } from "./types.ts";
 
 export interface Bite {
@@ -29,9 +30,12 @@ export function biteChances(baitId: BaitId, distance: number, spot?: Pick<Fishin
   });
 }
 
+type Tempting = Pick<Setup, "appeal" | "size">;
+
 /** Decides on the server what will bite. `random` returns 0..1. */
 export function rollBite(
   bait: Bait,
+  { appeal, size }: Tempting,
   distance: number,
   random: () => number,
   spot?: FishingSpot,
@@ -41,13 +45,13 @@ export function rollBite(
   const winner =
     chances.find(({ chance }) => (ticket -= chance) < 0) ?? chances[0];
 
-  // Most specimens are small. Far from the dock they tend to be bigger.
+  // Most specimens are small. Far from the dock, or with a big hook, less so.
   const [min, max] = winner.species.weight;
-  const size = random() ** (2.6 - Math.min(0.8, distance / 25));
+  const share = random() ** (2.6 - Math.min(0.8, distance / 25) - size * 1.2);
   return {
     species: winner.species,
-    grams: Math.round(min + (max - min) * size),
-    delay: Math.round((3500 + random() * 7500) / bait.appeal),
+    grams: Math.round(min + (max - min) * share),
+    delay: Math.round((3500 + random() * 7500) / appeal),
   };
 }
 
@@ -87,6 +91,7 @@ export function retrieveLength(
 /** Decides on the server whether a lure is attacked on its way back, and by what. */
 export function rollAttack(
   bait: Bait,
+  setup: Tempting,
   distance: number,
   length: number,
   random: () => number,
@@ -95,10 +100,10 @@ export function rollAttack(
   const metres = 1 + Math.log(1 - random()) / Math.log(1 - ATTACK_PER_METRE);
   const after = Math.round(metres * 100) / 100;
   const isAttacked = after <= length && distance - after >= NEAREST_ATTACK;
-  const { species, grams } = rollBite(bait, isAttacked ? distance - after : distance, random, spot);
+  const { species, grams } = rollBite(bait, setup, isAttacked ? distance - after : distance, random, spot);
   return { species, grams, after: isAttacked ? after : null };
 }
 
 /** Milliseconds to strike once the float sinks. */
-export const strikeWindow = (species: Species) =>
-  Math.round(1500 - species.difficulty * 600);
+export const strikeWindow = (species: Species, { warning }: Pick<Setup, "warning">) =>
+  Math.round((1500 - species.difficulty * 600) * warning);

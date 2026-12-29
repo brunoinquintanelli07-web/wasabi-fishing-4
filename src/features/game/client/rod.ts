@@ -10,7 +10,7 @@ import {
   type IUniform,
 } from "three";
 import { GeometryBatch } from "@/components/three/GeometryBatch";
-import type { Rod } from "../catalog";
+import type { Line, Reel, Rod } from "../gear";
 
 /** The rod runs along y, z is up and the right hand holds it at the origin. */
 export const TIP = 1.95;
@@ -45,6 +45,8 @@ export interface RodModel {
   crank: Group;
   knob: Vector3;
   setRod: (rod: Rod) => void;
+  /** The spool shows the line that it carries. */
+  setReel: (reel: Reel, line: Line) => void;
   /** Sideways displacement of the tip, in metres. */
   bend: Vector2;
   tip: (target: Vector3) => Vector3;
@@ -98,24 +100,31 @@ export function createRod(): RodModel {
   });
   root.add(new Mesh(fittings.build(), fittingMaterial));
 
-  // Spinning reel under the seat
-  const reel = new GeometryBatch();
-  const at = (x: number, y: number, z: number) => REEL.clone().add(v(x, y, z));
-  reel.tube([v(0, 0.115, -0.01), at(0, 0.004, 0.02)], 0.0065, 0.0095, 12, "#2a2e35");
-  reel.tube([v(0, 0.07, -0.0135), v(0, 0.16, -0.0135)], 0.0042, 0.0042, 10, "#2a2e35", { capped: true });
-  reel.tube([at(0, -0.034, 0), at(0, -0.018, 0), at(0, 0.012, 0)], 0.019, 0.024, 22, "#2a2e35", { capped: true });
-  reel.tube([at(-0.03, -0.012, 0), at(0.022, -0.012, 0)], 0.0125, 0.0125, 18, "#3c4149", { capped: true });
-  reel.tube([at(0, 0.014, 0), at(0, 0.02, 0)], 0.029, 0.029, 26, "#aab0b7", { capped: true });
-  reel.tube([at(0, 0.02, 0), at(0, 0.05, 0)], 0.0215, 0.0215, 26, "#d9d3b0");
-  reel.tube([at(0, 0.05, 0), at(0, 0.056, 0)], 0.027, 0.024, 26, "#aab0b7", { capped: true });
-  reel.tube([at(0, 0.056, 0), at(0, 0.064, 0)], 0.012, 0.01, 18, "#c0392b", { capped: true });
-  // Bail
-  const bail = Array.from({ length: 13 }, (_, s) => {
-    const angle = (s / 12) * Math.PI;
-    return at(Math.cos(angle) * 0.033, 0.03 + Math.sin(angle) * 0.012, -Math.sin(angle) * 0.034);
-  });
-  reel.tube(bail, 0.0014, 0.0014, 6, "#dfe3e6");
-  root.add(new Mesh(reel.build(), metal));
+  const reelMesh = new Mesh(undefined, metal);
+  root.add(reelMesh);
+  const buildReel = ({ color, weight, id }: Reel, line: Line) => {
+    const reel = new GeometryBatch();
+    const isPlastic = id === "reel-de-pasta";
+    // Heavier reels have a bigger spool.
+    const size = 0.86 + weight * 0.11;
+    const frame = isPlastic ? "#5a615f" : "#aab0b7";
+    const at = (x: number, y: number, z: number) => REEL.clone().add(v(x, y, z));
+    reel.tube([v(0, 0.115, -0.01), at(0, 0.004, 0.02)], 0.0065, 0.0095, 12, "#2a2e35");
+    reel.tube([v(0, 0.07, -0.0135), v(0, 0.16, -0.0135)], 0.0042, 0.0042, 10, "#2a2e35", { capped: true });
+    reel.tube([at(0, -0.034, 0), at(0, -0.018, 0), at(0, 0.012, 0)], 0.019, 0.024, 22, "#2a2e35", { capped: true });
+    reel.tube([at(-0.03, -0.012, 0), at(0.022, -0.012, 0)], 0.0125, 0.0125, 18, color, { capped: true });
+    reel.tube([at(0, 0.014, 0), at(0, 0.02, 0)], 0.029 * size, 0.029 * size, 26, frame, { capped: true });
+    reel.tube([at(0, 0.02, 0), at(0, 0.05, 0)], 0.0215 * size, 0.0215 * size, 26, line.color);
+    reel.tube([at(0, 0.05, 0), at(0, 0.056, 0)], 0.027 * size, 0.024 * size, 26, frame, { capped: true });
+    reel.tube([at(0, 0.056, 0), at(0, 0.064, 0)], 0.014 * size, 0.011 * size, 18, color, { capped: true });
+    // Bail
+    const bail = Array.from({ length: 13 }, (_, s) => {
+      const angle = (s / 12) * Math.PI;
+      return at(Math.cos(angle) * 0.033 * size, 0.03 + Math.sin(angle) * 0.012, -Math.sin(angle) * 0.034 * size);
+    });
+    reel.tube(bail, 0.0014, 0.0014, 6, "#dfe3e6");
+    return reel.build();
+  };
 
   const crank = new Group();
   crank.position.copy(REEL).add(v(-0.032, -0.012, 0));
@@ -138,6 +147,10 @@ export function createRod(): RodModel {
     crank,
     knob: v(-0.026, 0, CRANK_RADIUS),
     bend: bend.value,
+    setReel(reel, line) {
+      reelMesh.geometry.dispose();
+      reelMesh.geometry = buildReel(reel, line);
+    },
     setRod(rod) {
       const batch = new GeometryBatch();
       const color = new Color(rod.color);

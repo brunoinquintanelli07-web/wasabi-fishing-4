@@ -1,5 +1,7 @@
-import { Group, MathUtils, PerspectiveCamera, Vector2, Vector3, type Camera, type Mesh, type Object3D } from "three";
+import { Group, MathUtils, Mesh, PerspectiveCamera, Vector2, Vector3, type Camera, type Object3D } from "three";
 import { findSpecies, illustrationOf } from "../catalog";
+import { partOf } from "../gear";
+import type { GameState } from "../types";
 import { createArms } from "./arms";
 import { createAimMark, createFloat, createLure, FishingLine, Spray } from "./effects";
 import { createFish, fishLength } from "./fishModel";
@@ -46,15 +48,16 @@ export class Rig {
   private readonly rod = createRod();
   private readonly arms = createArms();
   private readonly line = new FishingLine();
-  private readonly float = createFloat();
-  private readonly lure = createLure();
+  /** Hold the model of the float and of the lure in use. */
+  private readonly float = new Group();
+  private readonly lure = new Group();
   private readonly spray = new Spray();
   private readonly mark = createAimMark();
   private readonly pose = { ...POSES.ready };
   private readonly time = { value: 0 };
   private fish: { id: number; mesh: Mesh | null; length: number } | null = null;
 
-  private rodId = "";
+  private game: GameState | null = null;
   private phase: Phase = "ready";
   private readonly tip = new Vector3();
   private readonly end = new Vector3(0, 1, 0);
@@ -106,10 +109,7 @@ export class Rig {
     const entered = phase !== this.phase;
     this.phase = phase;
 
-    if (session.rod.id !== this.rodId) {
-      this.rodId = session.rod.id;
-      this.rod.setRod(session.rod);
-    }
+    this.showTackle(session.getView().game);
     this.placeHands(delta, camera, speed);
     this.bendRod(delta);
     this.hands.updateMatrixWorld(true);
@@ -136,6 +136,33 @@ export class Rig {
       const { color } = this.mark.material as { color: { set: (color: string) => void } };
       color.set(session.place.isFishable(x, z) ? "#d8f08a" : "#ff7a66");
     }
+  }
+
+  /** Builds again only the parts that changed. */
+  private showTackle(game: GameState) {
+    const before = this.game;
+    if (game === before) return;
+    this.game = game;
+    const { tackle, baitId } = game;
+    const line = partOf(tackle, "line");
+    if (tackle.rod !== before?.tackle.rod) this.rod.setRod(partOf(tackle, "rod"));
+    if (tackle.reel !== before?.tackle.reel || tackle.line !== before.tackle.line) {
+      this.rod.setReel(partOf(tackle, "reel"), line);
+      this.line.setColor(line.color);
+    }
+    if (tackle.float !== before?.tackle.float) this.swap(this.float, createFloat(tackle.float));
+    if (baitId !== before?.baitId && this.session.isLure) this.swap(this.lure, createLure(baitId));
+  }
+
+  private swap(holder: Group, model: Group) {
+    for (const old of [...holder.children]) {
+      old.removeFromParent();
+      old.traverse((part) => {
+        if (part instanceof Mesh) part.geometry.dispose();
+      });
+    }
+    this.assignLayer(model);
+    holder.add(model);
   }
 
   private placeHands(delta: number, camera: Camera, speed: number) {

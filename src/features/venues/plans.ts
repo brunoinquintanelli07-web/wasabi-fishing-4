@@ -20,6 +20,8 @@ export interface Venue {
   z: number;
   /** How close the player has to be, in metres. */
   radius: number;
+  /** What to watch while it works. The height is over the floor. */
+  look?: { x: number; y: number; z: number };
 }
 
 export interface VenuePlan {
@@ -61,7 +63,7 @@ export const CASINO = {
     { left: 3.75, right: 4.6, back: -3.7, front: -0.9 },
   ],
   people: [],
-  uses: [{ kind: "casino", x: 0, z: -2.3, radius: 1.6 }],
+  uses: [{ kind: "casino", x: 0, z: -2.3, radius: 1.6, look: { x: 0, y: 2.05, z: -4.56 } }],
 } satisfies VenuePlan;
 
 /** Room of 5.8 x 10.3 metres with the origin at its centre and the booth at the back. */
@@ -96,6 +98,7 @@ export function placeVenue({ plan, x, z, flipped }: PlacedVenue): VenuePlan {
   const point = <T extends { x: number; z: number }>(it: T): T => ({
     ...it, x: x + it.x * sign, z: z + it.z * sign,
   });
+  const use = (it: Venue): Venue => ({ ...point(it), look: it.look && point(it.look) });
   return {
     blocks: plan.blocks.map(({ left, right, back, front }) =>
       flipped
@@ -103,6 +106,6 @@ export function placeVenue({ plan, x, z, flipped }: PlacedVenue): VenuePlan {
         : { left: x + left, right: x + right, back: z + back, front: z + front },
     ),
     people: plan.people.map(point),
-    uses: plan.uses.map(point),
+    uses: plan.uses.map(use),
   };
 }

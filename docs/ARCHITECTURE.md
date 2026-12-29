@@ -22,7 +22,7 @@
 - `ScenePhoto` da el mismo nombre a la foto de un lugar en todas las páginas, por eso viaja del menú al mapa y al escenario.
 - `Pond` es el estanque del login y del menú: un canvas 2D sin dependencias (`pondSimulation.ts`).
 - Las animaciones se anulan con `prefers-reduced-motion`.
-- `public/equipo/` tiene una ilustración por caña y carnada, con su id como nombre. `public/lugares/` tiene las fotos.
+- `public/equipo/` tiene una ilustración por carnada, señuelo y pieza del equipo, con su id como nombre. `public/lugares/` tiene las fotos.
 - Para agregar la foto de un lugar: copiarla a `public/lugares/` y completar `photo` en `registry.ts`.
 
 ## Escenarios
@@ -60,7 +60,13 @@
 
 ## Juego
 
-- `src/features/game/catalog.ts` reúne especies, carnadas y cañas con todos los números de balance.
+- `src/features/game/catalog.ts` reúne especies, carnadas y señuelos con sus números de balance.
+- `gear.ts` reúne cañas, reeles, tanzas, anzuelos y boyas:
+  - `assemble` convierte las piezas en un solo conjunto de números. La resistencia es la de la pieza más débil entre caña y tanza.
+  - Un reel va en cañas de su clase o más pesadas, y una tanza en reeles de su clase o más pesados. `equip` rechaza la pieza que no va. Si la nueva es más liviana, cambia las otras por la mejor que tenga el jugador.
+  - Con señuelo no cuentan ni la boya ni el anzuelo.
+- `casts.tackle` guarda los números del equipo al lanzar. La pelea usa esos aunque el jugador cambie de equipo.
+- Para agregar una pieza: sumarla a `GEAR` y dibujar `public/equipo/<id>.svg`. No hace falta una migración.
 - `bite.ts` sortea en el servidor qué pica. El navegador no conoce la especie hasta terminar la pelea.
 - `fight.ts` simula la pelea con pasos fijos y una semilla. El navegador la juega y envía solo en qué pasos recogió; el servidor la repite y decide. Por eso ahí solo se usan `+ - * /`.
 - `service.ts` valida cada acción de `POST /api/game/<acción>` y aplica el resultado con una función de Postgres, en una sola transacción.
@@ -70,6 +76,15 @@
   - **Con señuelo** (`isLure`): no hay boya. Se trae recogiendo y el pez ataca en movimiento. El servidor sortea en qué metro del recorrido, o si no ataca nada. `retrieveLength` mide el recorrido igual en el servidor y en el navegador.
 - El señuelo no se gasta. La base lo descuenta al clavar y lo devuelve al terminar, salvo que se corte la línea. Abandonar la pelea también lo pierde.
 - Cada lanzamiento con boya gasta una carnada. La miga de pan es ilimitada, así nadie queda sin poder pescar.
+
+## Casino
+
+- `casino.ts` define la rueda (`WHEEL`), los límites y qué se puede apostar (`STAKES`). Para cambiar los premios alcanza con editar `WHEEL`: el modelo 3D y el panel lo leen de ahí.
+- El servidor sortea la casilla y `place_bet` la aplica en una transacción que bloquea al jugador. El navegador solo anima el resultado.
+- El navegador elige el id de la apuesta. Repetir el pedido devuelve la misma apuesta.
+- Un pez ganado aumenta su `value`. Uno perdido queda con `lost_at`: no se puede vender ni apostar, pero sigue en el historial y en el diario.
+- Para apostar otro tipo de objeto: agregarlo a `STAKES`, a `place_bet` y al `check` de `bets.kind`.
+- Todo es virtual. No hay dinero real.
 
 ## Ranking y capturas
 
@@ -89,9 +104,11 @@
 
 ## Datos
 
-- `profiles` guarda usuario, monedas, puntos, caña y carnada en uso. `player_rods` y `player_baits` guardan lo que tiene cada uno.
-- `catches` guarda una fila por captura. El inventario son las filas sin `sold_at`.
-- Vender suma las mismas monedas y puntos. Los puntos nunca se restan.
+- `profiles` guarda usuario, monedas, puntos y el equipo en uso. `player_gear` y `player_baits` guardan lo que tiene cada uno. Las piezas gratis son de todos y no tienen fila.
+- `player_rods` es de la primera versión. Sus datos se copiaron a `player_gear` y ya no se usa.
+- `bets` guarda cada apuesta con su resultado.
+- `catches` guarda una fila por captura. El inventario son las filas sin `sold_at` ni `lost_at`.
+- Vender suma las mismas monedas y puntos. Comprar resta solo monedas. Apostar puntos es lo único que puede bajarlos.
 - `casts` guarda el lanzamiento en curso de cada jugador, uno solo. Los jugadores no pueden leerlo.
 - Row Level Security permite leer perfiles, especies y capturas de todos, y solo el equipo propio. Nadie puede escribir: las funciones son exclusivas de `service_role`.
 

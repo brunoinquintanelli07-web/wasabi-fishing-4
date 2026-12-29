@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { SoundSystem } from "@/features/audio/SoundSystem";
 import { ScoreboardPanel } from "@/features/scoreboard/ScoreboardPanel";
 import type { GameState } from "../types";
+import { Backpack } from "./Backpack";
+import { Casino } from "./Casino";
 import { Controls } from "./controls";
 import styles from "./Game.module.css";
 import { Hud } from "./Hud";
@@ -13,8 +15,8 @@ import { Loading } from "./Loading";
 import { MapPanel } from "./MapPanel";
 import { Panel } from "./Panel";
 import { RadioPanel } from "./RadioPanel";
-import { FishingSession, type Panel as PanelId } from "./session";
-import { Backpack, FishMarket, TackleShop } from "./Shop";
+import { FishingSession, type Panel as PanelId, type Stake } from "./session";
+import { FishMarket, TackleShop } from "./Shop";
 import { Stage, type SceneDefinition } from "./Stage";
 import { TouchControls } from "./TouchControls";
 
@@ -45,6 +47,8 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
 
   const toggle = (panel: PanelId) => controls.current?.toggle(() => session.openPanel(panel));
   const close = () => toggle(null);
+  // The panel closes at once, to watch the wheel.
+  const bet = (stake: Stake) => controls.current?.toggle(() => void session.bet(stake));
   const use = () => controls.current?.toggle(() => session.use());
 
   return (
@@ -79,7 +83,7 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
         </Panel>
       )}
       {view.panel === "backpack" && (
-        <Panel label="Mochila" onClose={close}>
+        <Panel label="Mochila" onClose={close} isWide>
           <Backpack view={view} session={session} />
         </Panel>
       )}
@@ -89,8 +93,13 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
         </Panel>
       )}
       {view.panel === "tackle" && (
-        <Panel label="Tienda de pesca" onClose={close}>
+        <Panel label="Tienda de pesca" onClose={close} isWide>
           <TackleShop view={view} session={session} />
+        </Panel>
+      )}
+      {view.panel === "casino" && (
+        <Panel label="Casino" onClose={close}>
+          <Casino view={view} onBet={bet} />
         </Panel>
       )}
       {view.panel === "radio" && (
