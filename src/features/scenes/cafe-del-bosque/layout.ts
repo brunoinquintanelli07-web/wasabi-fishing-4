@@ -68,6 +68,16 @@ const PLACED = Object.values(VENUE_PLACES).map(placeVenue);
 /** Radio on a crate at the end of the dock. */
 export const RADIO = { x: 9.16, z: 15.35 } as const;
 
+/**
+ * The way of El Lobo, from the middle of the dance floor to the front of the
+ * radio: out of the club, across the hall, through the only door and down the dock.
+ */
+export const LOBO_PATH: [x: number, z: number][] = [
+  [-7.25, -11.45], [-5.6, -9.4], [-4.9, -8.75], [-3.4, -8.75], [-2.2, -7.4],
+  [2, -7.25], [5.2, -7.05], [6.25, -5.7], [6.25, -3.9], [6.25, -0.6],
+  [6.4, 0.9], [6.4, 12.6], [6.9, 14.3], [8.46, 15.1],
+];
+
 export const VENUES: Venue[] = [
   ...PLACED.flatMap(({ uses }) => uses),
   { kind: "radio", x: RADIO.x, z: RADIO.z, radius: 1.5 },

@@ -12,6 +12,7 @@ import {
   isFishable,
   isIndoors,
   isOnDock,
+  LOBO_PATH,
   RADIO,
   shoreDistance,
   SPAWN,
@@ -33,6 +34,7 @@ const DEFINITION: SceneDefinition = {
   venues: VENUES,
   spots: FISHING_SPOTS,
   spotAt,
+  lobo: { path: LOBO_PATH, radio: [RADIO.x, RADIO.z] },
   chart: {
     bounds: { left: -21, right: 31, back: -18, front: 41 },
     shoreDistance,

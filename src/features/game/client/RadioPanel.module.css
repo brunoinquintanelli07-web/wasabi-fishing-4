@@ -130,3 +130,35 @@
   min-height: 2rem;
   accent-color: var(--salmon-edge);
 }
+
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.lock {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1.125rem;
+  font-weight: 700;
+  background: var(--ginger);
+  border-radius: 1rem;
+}
+
+.lock strong {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.song:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.list li[aria-current] .song:disabled {
+  opacity: 1;
+}

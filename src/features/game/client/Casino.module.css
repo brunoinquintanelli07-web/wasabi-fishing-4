@@ -89,46 +89,204 @@
   display: block;
 }
 
-.odds {
+.spin {
   width: 100%;
-  margin-block: 1rem;
+  margin-top: 0.875rem;
+}
+
+.fine {
+  margin-top: 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.roulette,
+.slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.slots {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The felt, with its wooden edge */
+.table {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.75rem;
+  background: #1f6b4a;
+  border: 0.5rem solid #4e2e1f;
+  border-radius: 1.5rem;
+}
+
+.table button {
+  position: relative;
+  min-width: 0;
+  min-height: 2.5rem;
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--rice);
+  background: transparent;
+  border: 2px solid rgb(245 248 236 / 45%);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: transform 180ms var(--spring), filter 180ms;
+}
+
+.table button:hover {
+  z-index: 1;
+  transform: translateY(-0.15rem);
+}
+
+.table button[data-color="red"] {
+  background: #b4372a;
+}
+
+.table button[data-color="black"] {
+  background: #17231f;
+}
+
+.table button[data-color="green"] {
+  background: #3f8f4f;
+}
+
+.table button[data-covered] {
+  border-color: var(--wasabi);
+  box-shadow: 0 0 0 2px var(--wasabi);
+  filter: brightness(1.35);
+}
+
+.table button[aria-pressed="true"] {
+  z-index: 2;
+  border-color: #fff;
+  box-shadow: 0 0 0 3px #ffd36a;
+}
+
+/* The chip that was put on the table */
+.token {
+  position: absolute;
+  top: -0.625rem;
+  right: -0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  font-size: 0.75rem;
+  font-style: normal;
+  color: var(--nori);
+  background: #ffd36a;
+  border: 3px dashed var(--salmon);
+  border-radius: 50%;
+  animation: drop 380ms var(--spring);
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-0.9rem) scale(1.4);
+  }
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(12, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.numbers button:first-child {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+}
+
+.numbers button:not(:first-child) {
+  grid-column: calc(var(--column) + 2);
+  grid-row: calc(3 - var(--lane));
+}
+
+.dozens,
+.outside {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.outside {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.deal {
+  margin-top: 0.875rem;
+}
+
+.deal span {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: 0.375rem;
+  border-radius: 50%;
+}
+
+.pays {
+  width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
-.odds caption {
+.pays caption {
   font-family: var(--font-display);
   font-size: 1.125rem;
   text-align: left;
 }
 
-.odds th,
-.odds td {
-  padding-block: 0.3rem;
+.pays th,
+.pays td {
+  padding-block: 0.375rem;
   text-align: right;
 }
 
-.odds th:first-child {
+.pays th:first-child {
   text-align: left;
 }
 
-.odds tbody tr {
+.pays tbody tr {
   border-top: 1px solid color-mix(in srgb, var(--nori) 18%, transparent);
 }
 
-.odds span {
-  display: inline-block;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin-right: 0.5rem;
-  vertical-align: -0.2rem;
-  border-radius: 50%;
+.pays svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: 0.625rem;
+  vertical-align: middle;
+  background: var(--nori);
+  border-radius: 0.625rem;
+  padding: 0.25rem;
 }
 
-.spin {
-  width: 100%;
-}
+/* The table stands up on narrow screens */
+@media (max-width: 62rem) {
+  .roulette,
+  .slots {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.fine {
-  margin-top: 0.875rem;
+  .numbers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .numbers button:first-child {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .numbers button:not(:first-child) {
+    grid-column: calc(var(--lane) + 1);
+    grid-row: calc(var(--column) + 2);
+  }
+
+  .outside {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

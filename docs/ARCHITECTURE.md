@@ -57,6 +57,8 @@
 - Las canciones de la radio y del boliche son originales del juego. Están grabadas en `public/musica/` y listadas en `src/features/audio/songs.ts`.
 - `scripts/songs/` las compone y las graba: `render.ts` necesita Chrome, ffmpeg y `playwright-core`. Sintetizarlas en el navegador del jugador lo dejaba sin memoria.
 - `SoundSystem` arranca con la primera tecla o clic, porque los navegadores no permiten sonido antes. La radio empieza encendida. El volumen y el silencio (N) quedan guardados en el navegador.
+- Los efectos de pesca, tiendas, mochila y casino se sintetizan en `effects.ts`. El aullido es `public/sonidos/aullido.mp3`.
+- Mientras El Lobo tiene la radio no se puede cambiar de canción; el volumen y el silencio siguen funcionando. Pone la canción propia del jugador cuyo nombre diga «número cuatro»; si no hay, la original «Aullido en el muelle».
 - Cada jugador puede agregar canciones de su computadora. Quedan en su navegador (IndexedDB): no se suben al servidor ni al repositorio.
 - No agregar al repositorio música de otros autores sin su autorización.
 
@@ -92,12 +94,22 @@
 
 ## Casino
 
-- `casino.ts` define la rueda (`WHEEL`), los límites y qué se puede apostar (`STAKES`). Para cambiar los premios alcanza con editar `WHEEL`: el modelo 3D y el panel lo leen de ahí.
-- El servidor sortea la casilla y `place_bet` la aplica en una transacción que bloquea al jugador. El navegador solo anima el resultado.
+- `casino.ts` define la ruleta (`WHEEL`, `ROULETTE_BETS`), la tragamonedas (`SYMBOLS`, `REEL`), los límites y qué se puede apostar (`STAKES`). El modelo 3D, los paneles y el servidor leen de ahí.
+- Ningún giro paga más de `MAX_PRIZE`: un 36 a 1 sobre un pez caro rompería el ranking.
+- El servidor sortea, calcula el multiplicador y `place_bet` lo aplica en una transacción que bloquea al jugador. El navegador solo anima el resultado.
 - El navegador elige el id de la apuesta. Repetir el pedido devuelve la misma apuesta.
 - Un pez ganado aumenta su `value`. Uno perdido queda con `lost_at`: no se puede vender ni apostar, pero sigue en el historial y en el diario.
+- `symbols.ts` tiene los dibujos de los rodillos. Los usan el panel (SVG) y la máquina 3D (canvas).
+- `Celebration.tsx` es el festejo en pantalla; `venues/casino.ts` hace el de las luces del local.
 - Para apostar otro tipo de objeto: agregarlo a `STAKES`, a `place_bet` y al `check` de `bets.kind`.
 - Todo es virtual. No hay dinero real.
+
+## El Lobo
+
+- `game/lobo.ts` es la máquina de estados (bailar, parar, agacharse, aullar, levantarse, correr, sintonizar, poner el tema, irse y volver), sin Three.js. La prueban las pruebas de Node.
+- El recorrido hasta la radio es `LOBO_PATH` en `layout.ts`. Una prueba comprueba que se pueda caminar.
+- `venues/lobo.ts` es el modelo y sus poses, sobre `Figure`. Hay una copia para el interior y otra para el exterior, porque las luces de adentro no alcanzan afuera.
+- Los diez minutos se miden con el reloj, así que siguen corriendo con la pestaña en segundo plano. El evento es de cada navegador: los demás jugadores no lo ven y recargar la página lo reinicia.
 
 ## Ranking y capturas
 

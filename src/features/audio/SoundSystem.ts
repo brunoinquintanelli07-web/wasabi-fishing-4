@@ -1,6 +1,6 @@
-import { playResult, playWheel } from "./effects";
+import { EFFECTS, playReels, playWheel, type Effect } from "./effects";
 import { listOwnSongs, type OwnSong } from "./library";
-import { CLUB_SONGS, fetchSong, RADIO_SONGS, type Song } from "./songs";
+import { CLUB_SONGS, fetchSong, LOBO_SONG, LOBO_TITLE, RADIO_SONGS, type Song } from "./songs";
 
 interface Position {
   x: number;
@@ -16,11 +16,16 @@ export interface RadioView {
   /** Song that sounds or that will sound. */
   current: string;
   tracks: { id: string; title: string; isOwn: boolean }[];
+  /** While El Lobo has the radio: seconds left, and nobody else changes it. */
+  lock: number | null;
+  /** The song that he put on. */
+  locked: string | null;
 }
 
 type Track = { id: string; title: string } & ({ song: Song } | { own: OwnSong });
 
 const songTrack = (song: Song): Track => ({ id: song.id, title: song.title, song });
+const HOWL = "/sonidos/aullido.mp3";
 
 const VOLUME_KEY = "wasabi-volume";
 const DEFAULT_VOLUME = 0.8;
@@ -55,6 +60,7 @@ class Speaker {
   readonly volume: GainNode;
   private readonly context: AudioContext;
   private source: AudioBufferSourceNode | null = null;
+  private readonly panner: PannerNode;
   /** Grows with each request, so that a slow one does not replace a newer one. */
   private turn = 0;
   startedAt = 0;
@@ -64,11 +70,22 @@ class Speaker {
     this.tone = context.createBiquadFilter();
     this.tone.type = "lowpass";
     this.volume = context.createGain();
-    const panner = new PannerNode(context, {
+    this.panner = new PannerNode(context, {
       panningModel: "HRTF", distanceModel: "inverse", refDistance: reach, rolloffFactor: 1,
       positionX: x, positionY: y, positionZ: z,
     });
-    this.tone.connect(this.volume).connect(panner).connect(output);
+    this.tone.connect(this.volume).connect(this.panner).connect(output);
+  }
+
+  moveTo({ x, y, z }: { x: number; y: number; z: number }) {
+    // Firefox only has the old method.
+    if (!this.panner.positionX) {
+      this.panner.setPosition(x, y, z);
+      return;
+    }
+    this.panner.positionX.value = x;
+    this.panner.positionY.value = y;
+    this.panner.positionZ.value = z;
   }
 
   async play(load: () => Promise<AudioBuffer>, options: { loopSeconds?: number; onEnd?: () => void } = {}) {
@@ -122,6 +139,10 @@ export class SoundSystem {
   private master: GainNode | null = null;
   private radio: Speaker | null = null;
   private club: Speaker | null = null;
+  private voice: Speaker | null = null;
+  /** What the radio was doing before El Lobo took it. */
+  private taken: { current: string; isOn: boolean } | null = null;
+  private lobo: Track = songTrack(LOBO_SONG);
   private clubSong = 0;
   private isClubOn = false;
   /** Songs that failed one after the other. */
@@ -133,7 +154,7 @@ export class SoundSystem {
 
   constructor(places: SoundPlaces) {
     this.places = places;
-    this.view = { isOn: true, ...loadVolume(), current: this.tracks[0].id, tracks: this.titles() };
+    this.view = { isOn: true, ...loadVolume(), current: this.tracks[0].id, tracks: this.titles(), lock: null, locked: null };
     // Browsers only allow sound after the player does something.
     const options = { signal: this.events.signal };
     // Touch screens only count it when the finger leaves.
@@ -170,6 +191,12 @@ export class SoundSystem {
       ...RADIO_SONGS.map(songTrack),
       ...own.map((song): Track => ({ id: `own-${song.id}`, title: song.title, own: song })),
     ];
+    // While El Lobo plays, a song that he wants can arrive.
+    if (this.taken) {
+      this.set({ tracks: this.titles() });
+      if (this.pickLoboSong()) this.playRadio();
+      return;
+    }
     const isGone = !this.tracks.some(({ id }) => id === this.view.current);
     this.set({ tracks: this.titles(), ...(isGone && { current: this.tracks[0].id }) });
     if (isGone && this.view.isOn) this.playRadio();
@@ -184,6 +211,7 @@ export class SoundSystem {
       this.radio = new Speaker(this.context, this.master, this.places.radio, 5);
       this.radio.tone.frequency.value = 5200;
       this.club = new Speaker(this.context, this.master, this.places.club, 4);
+      this.voice = new Speaker(this.context, this.master, this.places.club, 6);
       if (this.view.isOn) this.playRadio();
     }
     if (this.context.state !== "running") void this.context.resume();
@@ -211,32 +239,85 @@ export class SoundSystem {
     }
   }
 
-  // --- Casino ---------------------------------------------------------------
+  // --- Effects ----------------------------------------------------------------
+
+  effect(name: Effect) {
+    if (this.master) EFFECTS[name](this.master);
+  }
 
   playWheel(seconds: number, pegs: number, slowdown: number) {
     if (this.master) playWheel(this.master, seconds, pegs, slowdown);
   }
 
-  playResult(isWin: boolean) {
-    if (this.master) playResult(this.master, isWin);
+  playReels(seconds: number) {
+    if (this.master) playReels(this.master, seconds);
+  }
+
+  /** The howl of El Lobo, from where he is. */
+  howl(position: Position) {
+    const { context, voice } = this;
+    if (!context || !voice) return;
+    voice.moveTo(position);
+    voice.play(async () => {
+      const response = await fetch(HOWL);
+      if (!response.ok) throw new Error(`Could not load the howl: ${response.status}`);
+      return context.decodeAudioData(await response.arrayBuffer());
+    }).catch(console.error);
+  }
+
+  // --- El Lobo at the radio -----------------------------------------------------
+
+  /** His song, over and over: nobody changes it until `unlockRadio`. */
+  lockRadio() {
+    this.taken ??= { current: this.view.current, isOn: this.view.isOn };
+    this.pickLoboSong();
+    this.set({ isOn: true });
+    this.playRadio();
+  }
+
+  unlockRadio() {
+    if (!this.taken) return;
+    const { current, isOn } = this.taken;
+    this.taken = null;
+    const isThere = this.tracks.some(({ id }) => id === current);
+    this.set({ current: isThere ? current : this.tracks[0].id, isOn, lock: null, locked: null });
+    if (isOn) this.playRadio();
+    else this.radio?.stop();
+  }
+
+  /** Once a second is enough: the panel and the screen show it. */
+  setLock(seconds: number | null) {
+    if (seconds !== this.view.lock) this.set({ lock: seconds });
+  }
+
+  /** The player's "número cuatro" if they added it, or the original. True if it changed. */
+  private pickLoboSong(): boolean {
+    const own = this.tracks.find((track) => "own" in track && LOBO_TITLE.test(track.title));
+    const next = own ?? songTrack(LOBO_SONG);
+    const isNew = next.id !== this.view.locked;
+    this.lobo = next;
+    this.set({ locked: next.id });
+    return isNew;
   }
 
   // --- Radio ------------------------------------------------------------------
 
   toggleRadio() {
+    if (this.taken) return;
     this.set({ isOn: !this.view.isOn });
     if (this.view.isOn) this.playRadio();
     else this.radio?.stop();
   }
 
   choose(id: string) {
+    if (this.taken) return;
     this.set({ current: id, isOn: true });
     this.playRadio();
   }
 
   private playRadio() {
     const { context, radio } = this;
-    const track = this.tracks.find(({ id }) => id === this.view.current);
+    const track = this.taken ? this.lobo : this.tracks.find(({ id }) => id === this.view.current);
     if (!context || !radio || !track) return;
     const load = async () => {
       const data = await ("song" in track ? fetchSong(track.song) : track.own.file.arrayBuffer());
@@ -244,8 +325,10 @@ export class SoundSystem {
       this.failures = 0;
       return buffer;
     };
-    radio.play(load, { onEnd: this.nextTrack }).catch((error) => {
+    const options = this.taken ? { loopSeconds: Infinity } : { onEnd: this.nextTrack };
+    radio.play(load, options).catch((error) => {
       console.error(error);
+      if (this.taken) return;
       // Without a connection every song fails: the radio must not try forever.
       if (++this.failures < this.tracks.length) this.nextTrack();
       else this.toggleRadio();
@@ -307,6 +390,7 @@ export class SoundSystem {
     this.events.abort();
     this.radio?.stop();
     this.club?.stop();
+    this.voice?.stop();
     void this.context?.close();
   }
 }

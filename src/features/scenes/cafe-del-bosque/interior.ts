@@ -27,6 +27,8 @@ import { createFishmonger } from "@/features/venues/fishmonger";
 import { createKitMaterials, createNeon, installVenue, picture, Pieces, type VenueModel } from "@/features/venues/kit";
 import type { Rect } from "@/features/venues/plans";
 import { createTackleShop } from "@/features/venues/tackleShop";
+import { createLobo, type LoboModel } from "@/features/venues/lobo";
+import type { Game } from "@/features/game/casino";
 import { BLOCKS, ceilingHeight, FURNITURE, INTERIOR, VENUE_PLACES } from "./layout";
 import type { Materials } from "./materials";
 
@@ -170,7 +172,10 @@ function createFire() {
 export interface Interior {
   root: Group;
   update: (time: number, delta: number, frustum: Frustum, eye: Vector3, isInside: boolean) => void;
-  spinWheel: (section: number, seconds: number) => void;
+  spin: (game: Game, section: number, seconds: number) => void;
+  celebrate: (game: Game) => void;
+  /** Lit by the lamps, but he also goes out: the world places him. */
+  lobo: LoboModel;
   /** Whether the only door is in view. */
   isDoorSeen: (frustum: Frustum) => boolean;
 }
@@ -562,7 +567,9 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   };
   return {
     root,
-    spinWheel: casinoModel.spin,
+    spin: casinoModel.spin,
+    celebrate: casinoModel.celebrate,
+    lobo: createLobo(materials),
     isDoorSeen: (frustum) => frustum.intersectsBox(doorway),
     update(seconds, delta, frustum, eye, isInside) {
       rooms.update(frustum, eye, isInside);

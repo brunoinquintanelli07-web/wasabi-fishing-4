@@ -8,6 +8,7 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Las ocho cuentas inician sesión en la web y la sesión sigue tras recargar
 - [ ] Desactivar el registro de usuarios nuevos en Supabase (**Authentication**)
 - [ ] Completar un ciclo de pescar, vender y comprar en la web
+- [ ] Aplicar en Supabase las migraciones de las etapas 2 a 4 y publicarlas en `main`
 
 ## Hecho y probado en local
 
@@ -44,27 +45,25 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Reeles, tanzas, anzuelos y boyas con efecto real y compatibilidad
 - [x] Tres señuelos más: cucharita, ranita y jig
 - [x] Mochila por categorías, comparación y configuración activa
-- [x] Casino: apostar peces o puntos en la rueda, con sorteo en el servidor
+- [x] Casino: apostar peces o puntos, con sorteo en el servidor
 
 ### Etapa 3: mochila nueva y peces grandes
 
-- [ ] Caminar por el muelle con la línea en el agua
-- [ ] Mochila y tienda con el equipo armado en 3D: probar antes de comprar
-- [ ] Cambiar y comprar tanza, anzuelo, boya y carnada desde la mochila
-- [ ] Carpa y manguruyú, que piden mejor tanza, anzuelo y caña
-- [ ] Hojas del bosque más livianas para la placa de video, con la misma imagen
+- [x] Caminar por el muelle con la línea en el agua
+- [x] Mochila y tienda con el equipo armado en 3D: probar antes de comprar
+- [x] Cambiar y comprar tanza, anzuelo, boya y carnada desde la mochila
+- [x] Carpa y manguruyú, que piden mejor tanza, anzuelo y caña
+- [x] Hojas del bosque más livianas para la placa de video, con la misma imagen
 
 ### Etapa 4: casino, sonidos y El Lobo
 
-Empieza al terminar la etapa 3.
-
-- [ ] Ruleta con rueda animada y distintas opciones de apuesta
-- [ ] Tragamonedas de tres rodillos con símbolos del juego
-- [ ] Apostar peces y puntos en los dos juegos, con resultados y premios decididos en el servidor
-- [ ] Celebración al ganar: confeti, luces, sonido y animación del premio
-- [ ] Efectos de sonido de la pesca, las tiendas, la mochila y el casino
-- [ ] El Lobo: personaje que baila en el centro de la pista del boliche
-- [ ] Evento con F: pose de lobo, aullido, carrera hasta la radio, canción en bucle y radio bloqueada diez minutos, y vuelta a la pista
+- [x] Ruleta con rueda animada y distintas opciones de apuesta
+- [x] Tragamonedas de tres rodillos con símbolos del juego
+- [x] Apostar peces y puntos en los dos juegos, con resultados y premios decididos en el servidor
+- [x] Celebración al ganar: confeti, luces, sonido y animación del premio
+- [x] Efectos de sonido de la pesca, las tiendas, la mochila y el casino
+- [x] El Lobo: personaje que baila en el centro de la pista del boliche
+- [x] Evento con F: pose de lobo, aullido, carrera hasta la radio, canción en bucle y radio bloqueada diez minutos, y vuelta a la pista
 
 ## Después
 

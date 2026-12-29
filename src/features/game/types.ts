@@ -1,4 +1,4 @@
-import type { StakeKind } from "./casino.ts";
+import type { Game, StakeKind } from "./casino.ts";
 import type { BaitId, SpeciesId } from "./catalog.ts";
 import type { FightResult, FightSetup } from "./fight.ts";
 import type { Slot, Tackle } from "./gear.ts";
@@ -74,16 +74,26 @@ export interface GameActions {
   "equip-gear": { input: { slot: Slot; id: string }; output: { state: GameState } };
   bet: {
     /** `betId` makes it safe to repeat: the same id is always the same bet. */
-    input: { betId: string; kind: StakeKind; points?: number; catchId?: number };
+    input: {
+      betId: string;
+      game: Game;
+      /** Of the roulette: an id of ROULETTE_BETS. */
+      choice?: string;
+      kind: StakeKind;
+      points?: number;
+      catchId?: number;
+    };
     output: BetResult & { state: GameState };
   };
   "equip-bait": { input: { baitId: string }; output: { state: GameState } };
 }
 
 export interface BetResult {
+  game: Game;
+  choice: string | null;
   kind: StakeKind;
   stake: number;
-  /** Position in WHEEL where it stopped. */
+  /** Where it stopped: a position in WHEEL, or the stops of the three reels. */
   section: number;
   multiplier: number;
   payout: number;

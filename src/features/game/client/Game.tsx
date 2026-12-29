@@ -7,7 +7,7 @@ import { SoundSystem } from "@/features/audio/SoundSystem";
 import { ScoreboardPanel } from "@/features/scoreboard/ScoreboardPanel";
 import type { GameState } from "../types";
 import { Backpack } from "./Backpack";
-import { Casino } from "./Casino";
+import { Celebration } from "./Celebration";
 import { Controls } from "./controls";
 import styles from "./Game.module.css";
 import { Hud } from "./Hud";
@@ -15,8 +15,10 @@ import { Loading } from "./Loading";
 import { MapPanel } from "./MapPanel";
 import { Panel } from "./Panel";
 import { RadioPanel } from "./RadioPanel";
+import { Roulette } from "./Roulette";
 import { FishingSession, type Panel as PanelId, type Stake } from "./session";
 import { FishMarket, TackleShop } from "./Shop";
+import { Slots } from "./Slots";
 import { Stage, type SceneDefinition } from "./Stage";
 import { TouchControls } from "./TouchControls";
 
@@ -48,7 +50,7 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
   const toggle = (panel: PanelId) => session.openPanel(panel);
   const close = () => toggle(null);
   const isBench = view.panel === "backpack" || view.panel === "tackle";
-  // The panel closes at once, to watch the wheel.
+  // The panel closes at once, to watch the wheel or the reels.
   const bet = (stake: Stake) => void session.bet(stake);
 
   return (
@@ -99,8 +101,13 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
         </Panel>
       )}
       {view.panel === "casino" && (
-        <Panel label="Casino" onClose={close}>
-          <Casino view={view} onBet={bet} />
+        <Panel label="Ruleta" onClose={close} size="wide">
+          <Roulette view={view} memory={session.betMemory} onBet={bet} />
+        </Panel>
+      )}
+      {view.panel === "slots" && (
+        <Panel label="Tragamonedas" onClose={close} size="wide">
+          <Slots view={view} memory={session.betMemory} onBet={bet} />
         </Panel>
       )}
       {view.panel === "radio" && (
@@ -108,6 +115,7 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
           <RadioPanel sounds={session.sounds} />
         </Panel>
       )}
+      {view.prize && <Celebration prize={view.prize} />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { isFishable, isOnDock, spotAt } from "@/features/scenes/cafe-del-bosque/
 import type { AvailableSceneId } from "@/features/scenes/registry";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { retrieveLength, rollAttack, rollBite, strikeWindow } from "./bite";
-import { POINTS_BET, STAKES, WHEEL } from "./casino";
+import { GAMES, isChoice, MAX_PRIZE, OUTCOMES, pays, POINTS_BET, STAKES, type Game } from "./casino";
 import {
   findBait,
   findSpecies,
@@ -127,6 +127,7 @@ const isPoint = (value: unknown): value is Point =>
   Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 
 const isSlot = (value: unknown): value is Slot => SLOTS.includes(value as Slot);
+const isGame = (value: unknown): value is Game => Object.hasOwn(GAMES, text(value));
 
 function castIdFrom(value: unknown): string {
   if (UUID.test(text(value))) return text(value);
@@ -330,24 +331,29 @@ export const handlers: Handlers = {
     });
     return { state: await getGameState(player.id) };
   },
-  async bet(player, { betId, kind, points, catchId }) {
+  async bet(player, { betId, game, choice, kind, points, catchId }) {
     const isPoints = kind === "points";
     const isValid = isPoints
       ? Number.isInteger(points) && Number(points) >= POINTS_BET.min && Number(points) <= POINTS_BET.max
       : Object.hasOwn(STAKES, text(kind)) && Number.isSafeInteger(catchId);
-    if (!isValid || !UUID.test(text(betId))) throw new GameError(REJECTIONS.invalid_bet);
+    if (!isGame(game) || !isChoice(game, choice) || !isValid || !UUID.test(text(betId))) throw new GameError(REJECTIONS.invalid_bet);
     // The draw. If this bet had already been placed, the database returns the first one.
-    const section = randomInt(WHEEL.length);
+    const section = randomInt(OUTCOMES[game]);
     const [bet] = await call<BetResult[]>("place_bet", {
       p_player: player.id,
       p_bet: betId,
+      p_game: game,
+      p_choice: choice ?? null,
       p_kind: kind,
       p_stake: isPoints ? points : null,
       p_catch: isPoints ? null : catchId,
       p_section: section,
-      p_multiplier: WHEEL[section],
+      p_multiplier: pays(game, choice as string | undefined, section),
+      p_limit: MAX_PRIZE,
     });
     return {
+      game: bet.game,
+      choice: bet.choice,
       kind: bet.kind,
       stake: bet.stake,
       section: bet.section,

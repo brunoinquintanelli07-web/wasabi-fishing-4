@@ -1,17 +1,117 @@
-/** Short sounds of the casino, made on the spot. `output` sets their volume. */
+/**
+ * Short sounds of fishing, shops and casino, made on the spot: there are no
+ * files to download nor anybody's rights. `output` sets their volume.
+ */
 
-function beep(output: GainNode, at: number, frequency: number, seconds: number, volume: number, type: OscillatorType) {
-  const { context } = output;
-  const source = context.createOscillator();
-  source.type = type;
-  source.frequency.value = frequency;
-  const envelope = context.createGain();
-  envelope.gain.setValueAtTime(volume, at);
-  envelope.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-  source.connect(envelope).connect(output);
-  source.start(at);
-  source.stop(at + seconds);
+interface Tone {
+  /** Seconds from now. */
+  at?: number;
+  /** Hertz at the start, and at the end if it slides. */
+  from: number;
+  to?: number;
+  seconds: number;
+  volume: number;
+  type?: OscillatorType;
 }
+
+function envelope(output: GainNode, at: number, seconds: number, volume: number) {
+  const gain = output.context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + Math.min(0.012, seconds / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
+  gain.connect(output);
+  return gain;
+}
+
+function tone(output: GainNode, { at = 0, from, to = from, seconds, volume, type = "triangle" }: Tone) {
+  const start = output.context.currentTime + at;
+  const source = output.context.createOscillator();
+  source.type = type;
+  source.frequency.setValueAtTime(from, start);
+  source.frequency.exponentialRampToValueAtTime(to, start + seconds);
+  source.connect(envelope(output, start, seconds, volume));
+  source.start(start);
+  source.stop(start + seconds);
+}
+
+const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function noiseBuffer(context: BaseAudioContext) {
+  let buffer = noises.get(context);
+  if (!buffer) {
+    buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    noises.set(context, buffer);
+  }
+  return buffer;
+}
+
+/** A hiss through a filter that slides: water, air, cloth. */
+function noise(output: GainNode, { at = 0, from, to = from, seconds, volume, filter = "lowpass" as BiquadFilterType }: Tone & { filter?: BiquadFilterType }) {
+  const start = output.context.currentTime + at;
+  const source = output.context.createBufferSource();
+  source.buffer = noiseBuffer(output.context);
+  const shape = output.context.createBiquadFilter();
+  shape.type = filter;
+  shape.frequency.setValueAtTime(from, start);
+  shape.frequency.exponentialRampToValueAtTime(to, start + seconds);
+  source.connect(shape).connect(envelope(output, start, seconds, volume));
+  source.start(start);
+  source.stop(start + seconds);
+}
+
+const notes = (output: GainNode, hertz: number[], step: number, seconds: number, volume: number, type?: OscillatorType) =>
+  hertz.forEach((from, i) => tone(output, { at: i * step, from, seconds, volume, type }));
+
+export const EFFECTS = {
+  /** The rod cuts the air and the line leaves. */
+  cast: (out: GainNode) => noise(out, { from: 500, to: 3200, seconds: 0.45, volume: 0.22, filter: "bandpass" }),
+  splash: (out: GainNode) => {
+    noise(out, { from: 2600, to: 260, seconds: 0.5, volume: 0.3 });
+    tone(out, { from: 210, to: 80, seconds: 0.18, volume: 0.16, type: "sine" });
+  },
+  /** The float goes under twice. */
+  bite: (out: GainNode) => {
+    for (const at of [0, 0.19]) tone(out, { at, from: 620, to: 150, seconds: 0.15, volume: 0.4, type: "sine" });
+    noise(out, { at: 0.02, from: 1800, to: 400, seconds: 0.3, volume: 0.16 });
+  },
+  strike: (out: GainNode) => tone(out, { from: 260, to: 780, seconds: 0.22, volume: 0.2, type: "sawtooth" }),
+  reel: (out: GainNode) => noise(out, { from: 3400, seconds: 0.028, volume: 0.12, filter: "bandpass" }),
+  snap: (out: GainNode) => {
+    noise(out, { from: 6000, to: 1500, seconds: 0.09, volume: 0.45, filter: "highpass" });
+    tone(out, { at: 0.02, from: 640, to: 70, seconds: 0.45, volume: 0.2, type: "sawtooth" });
+  },
+  lost: (out: GainNode) => notes(out, [294, 220], 0.16, 0.32, 0.16),
+  caught: (out: GainNode) => {
+    notes(out, [523, 659, 784, 1047], 0.11, 0.4, 0.18);
+    noise(out, { from: 900, to: 300, seconds: 0.35, volume: 0.14 });
+  },
+  coins: (out: GainNode) => notes(out, [1319, 1760, 2093], 0.07, 0.28, 0.12, "sine"),
+  /** The zip of the backpack. */
+  zip: (out: GainNode) => noise(out, { from: 900, to: 5200, seconds: 0.26, volume: 0.14, filter: "bandpass" }),
+  click: (out: GainNode) => tone(out, { from: 1100, to: 500, seconds: 0.06, volume: 0.18, type: "square" }),
+  /** A little bell, like the one over the door of a shop. */
+  open: (out: GainNode) => notes(out, [988, 1319], 0.09, 0.3, 0.08, "sine"),
+  /** A reel of the slot machine stops. */
+  stop: (out: GainNode) => {
+    tone(out, { from: 180, to: 70, seconds: 0.14, volume: 0.35, type: "square" });
+    noise(out, { from: 1500, to: 400, seconds: 0.08, volume: 0.2 });
+  },
+  win: (out: GainNode) => {
+    notes(out, [523, 659, 784, 1047, 784, 1047], 0.11, 0.3, 0.16);
+    noise(out, { at: 0.55, from: 4000, to: 7000, seconds: 0.5, volume: 0.1, filter: "highpass" });
+  },
+  jackpot: (out: GainNode) => {
+    notes(out, [523, 523, 523, 659, 784, 659, 784, 1047], 0.13, 0.36, 0.18, "square");
+    notes(out, [262, 330, 392, 523], 0.26, 0.6, 0.18);
+    for (let i = 0; i < 10; i++) tone(out, { at: 1.05 + i * 0.09, from: 1400 + ((i * 7) % 10) * 160, seconds: 0.2, volume: 0.08, type: "sine" });
+    for (const at of [0.2, 0.75, 1.3]) noise(out, { at, from: 5000, to: 800, seconds: 0.25, volume: 0.25 });
+  },
+  lose: (out: GainNode) => notes(out, [196, 147], 0.13, 0.35, 0.14),
+};
+
+export type Effect = keyof typeof EFFECTS;
 
 /** Pegs hitting the pointer, slower and slower. `slowdown` is the exponent of the turn of the wheel. */
 export function playWheel(output: GainNode, seconds: number, pegs: number, slowdown: number) {
@@ -21,11 +121,21 @@ export function playWheel(output: GainNode, seconds: number, pegs: number, slowd
     // Closer than this, they sound like a buzz.
     if (at - last < 0.04) continue;
     last = at;
-    beep(output, output.context.currentTime + at, 1500, 0.03, 0.05, "square");
+    tone(output, { at, from: 1500, seconds: 0.03, volume: 0.05, type: "square" });
   }
 }
 
-export function playResult(output: GainNode, isWin: boolean) {
-  const notes = isWin ? [523, 659, 784, 1047] : [196, 147];
-  notes.forEach((note, i) => beep(output, output.context.currentTime + i * 0.13, note, 0.35, 0.12, "triangle"));
+/** When each reel stops, as a share of the whole turn. */
+export const REEL_STOPS = [0.6, 0.8, 1];
+
+/** Three reels that spin and stop one after another. */
+export function playReels(output: GainNode, seconds: number) {
+  for (let at = 0; at < seconds * REEL_STOPS[2]; at += 0.085) {
+    tone(output, { at, from: 900 + ((at * 1000) % 3) * 140, seconds: 0.03, volume: 0.035, type: "square" });
+  }
+  for (const stop of REEL_STOPS) {
+    const at = seconds * stop;
+    tone(output, { at, from: 190, to: 70, seconds: 0.16, volume: 0.35, type: "square" });
+    noise(output, { at, from: 1500, to: 400, seconds: 0.09, volume: 0.22 });
+  }
 }

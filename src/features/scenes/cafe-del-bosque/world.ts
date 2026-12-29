@@ -16,7 +16,7 @@ import type { Music } from "@/features/venues/club";
 import { createBuilding } from "./building";
 import { createDock } from "./dock";
 import { createInterior } from "./interior";
-import { DOCK, facesDoor, isIndoors, RADIO } from "./layout";
+import { DOCK, facesDoor, floorHeight, isIndoors, RADIO } from "./layout";
 import { createMaterials } from "./materials";
 import { createFishingSpots } from "./spots";
 import { SKYLIGHT, SUN, SUNLIGHT } from "./sun";
@@ -82,7 +82,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
   radio.root.rotation.y = -Math.PI / 2 - 0.35;
   outdoors.add(radio.root);
   const interior = createInterior(renderer, materials, music);
-  root.add(outdoors, interior.root);
+  root.add(outdoors, interior.root, interior.lobo.root);
   water.unreflected.push(interior.root);
   const frustum = new Frustum();
   const projection = new Matrix4();
@@ -107,7 +107,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
         await new Promise((resolve) => setTimeout(resolve, 30));
       }
     },
-    update(seconds, delta, camera) {
+    update(seconds, delta, camera, lobo) {
       time.value = seconds;
       water.update(seconds);
       // Only the door joins both sides, so the hidden one is not drawn.
@@ -122,9 +122,14 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
       outdoors.visible = !isInside || isDoorSeen;
       interior.root.visible = isInside || isDoorSeen;
       if (interior.root.visible) interior.update(seconds, delta, frustum, camera.position, isInside);
+      // El Lobo crosses both sides.
+      const isLoboIn = isIndoors(lobo.x, lobo.z);
+      interior.lobo.root.visible = isLoboIn ? interior.root.visible : outdoors.visible;
+      interior.lobo.update(seconds, lobo, floorHeight(lobo.x, lobo.z), isLoboIn, music.beat);
     },
     setRadio: radio.setOn,
-    spinWheel: interior.spinWheel,
+    spin: interior.spin,
+    celebrate: interior.celebrate,
     splash: (x, z, strength) => water.splash(x, z, strength),
   };
 }

@@ -155,6 +155,18 @@ class Band {
     const { gain: high } = this.voice(at, volume * 0.35, 0.001, seconds * 0.25);
     this.tone("sine", hertz(note) * 4, time, end, high);
   }
+  /** A voice that slides up to its note and falls at the end, like a wolf. */
+  awoo(at: number, note: number, length: number, volume = 0.14) {
+    const seconds = length * this.beat;
+    const { gain, time, end } = this.voice(at, volume, 0.12, seconds);
+    for (const [type, detune] of [["sine", 0], ["triangle", 9]] as const) {
+      const voice = this.tone(type, hertz(note), time, end, gain, detune);
+      voice.frequency.setValueAtTime(hertz(note - 7), time);
+      voice.frequency.exponentialRampToValueAtTime(hertz(note), time + seconds * 0.3);
+      voice.frequency.setValueAtTime(hertz(note), time + seconds * 0.7);
+      voice.frequency.exponentialRampToValueAtTime(hertz(note - 3), time + seconds);
+    }
+  }
   pad(at: number, notes: number[], length: number, volume = 0.05, bright = 900) {
     const { gain, time, end } = this.voice(at, volume, 0.25, length * this.beat);
     const filter = this.context.createBiquadFilter();
@@ -298,9 +310,36 @@ const ANZUELO: Song = {
   },
 };
 
+const LOBO: Song = {
+  id: "lobo", title: "Aullido en el muelle", bpm: 124, bars: 32,
+  play(band) {
+    const chords = [[40, 59, 64, 67], [36, 60, 64, 67], [43, 59, 62, 67], [38, 57, 62, 66]];
+    const riff: Phrase = [[0, 71], [0.75, 74], [1.5, 76], [2.5, 74], [3.25, 71], [4, 67], [5.5, 69], [6.25, 71], [8, 71], [8.75, 74], [9.5, 79], [10.5, 76], [11.25, 74], [12, 71], [13.5, 69], [14.25, 67]];
+    for (let bar = 0; bar < 32; bar++) {
+      const at = bar * 4;
+      const [root, ...rest] = chords[bar % 4];
+      for (let beat = 0; beat < 4; beat++) {
+        band.kick(at + beat, 0.95, 45);
+        band.hat(at + beat + 0.5, 0.16, true);
+        band.bass(at + beat + 0.5, root + (beat === 3 ? 12 : 0), 0.34, 0.45, 430);
+      }
+      pattern(".X.X", at, 4, (time) => band.clap(time, 0.3));
+      pattern("xxxxxxxxxxxxxxxx", at, 4, (time) => band.shaker(time, 0.05));
+      pattern("..x..x....x..x.x", at, 4, (time) => rest.forEach((note) => band.keys(time, note, 0.3, 0.07)));
+      if (bar >= 16) band.pad(at, rest, 4, 0.02, 1300);
+    }
+    // Howls that answer the riff.
+    for (const part of [1, 3, 5, 7]) for (const [beat, note] of riff) band.pluck(part * 16 + beat, note, 0.22, 0.45);
+    for (let part = 0; part < 8; part += 2) {
+      band.awoo(part * 16 + 1, 76, 5);
+      band.awoo(part * 16 + 9, 79, 5);
+    }
+  },
+};
+
 /** The club plays its songs in a loop, so their end continues at the beginning. */
 export const SONGS: (Song & { isLoop?: boolean })[] = [
-  TARDE, CANDOMBE, LOFI, { ...DORADOS, isLoop: true }, { ...ANZUELO, isLoop: true },
+  TARDE, CANDOMBE, LOFI, { ...DORADOS, isLoop: true }, { ...ANZUELO, isLoop: true }, { ...LOBO, isLoop: true },
 ];
 
 const BARS_AT_ONCE = 2;

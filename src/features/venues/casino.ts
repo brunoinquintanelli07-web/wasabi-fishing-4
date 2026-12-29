@@ -1,8 +1,21 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, CircleGeometry, Vector3 } from "three";
+import { Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, CircleGeometry, Vector3 } from "three";
 import { Figure, idle } from "@/components/three/figure";
 import { createRandom } from "@/components/three/noise";
 import { canvasTexture, createCanvas } from "@/components/three/textures";
-import { PRIZE_COLORS, WHEEL, WHEEL_SLOWDOWN, WHEEL_TURNS } from "@/features/game/casino";
+import { REEL_STOPS } from "@/features/audio/effects";
+import {
+  colorOf,
+  POCKET_COLORS,
+  symbolsOf,
+  SYMBOLS,
+  WHEEL,
+  WHEEL_SLOWDOWN,
+  WHEEL_TURNS,
+  type Game,
+  type SlotSymbol,
+} from "@/features/game/casino";
+import { SYMBOL_ART } from "@/features/game/symbols";
+import type { Lamp } from "@/components/three/lamps";
 import { createNeon, gameFont, Pieces, type KitMaterials, type VenueModel } from "./kit";
 
 const RADIUS = 0.92;
@@ -12,35 +25,103 @@ function createWheelTexture() {
   const { canvas, context } = createCanvas(size, size);
   const slice = (Math.PI * 2) / WHEEL.length;
   context.translate(size / 2, size / 2);
-  context.textAlign = "right";
+  context.textAlign = "center";
   context.textBaseline = "middle";
-  WHEEL.forEach((prize, i) => {
+  WHEEL.forEach((number, i) => {
     // The first section is centred at the top and the rest follow clockwise.
     const middle = -Math.PI / 2 + i * slice;
     context.beginPath();
     context.moveTo(0, 0);
     context.arc(0, 0, size / 2, middle - slice / 2, middle + slice / 2);
-    context.fillStyle = PRIZE_COLORS[prize];
+    context.fillStyle = POCKET_COLORS[colorOf(number)];
     context.fill();
     context.strokeStyle = "#e6c06a";
-    context.lineWidth = 7;
+    context.lineWidth = 4;
     context.stroke();
+    // Upright when its section is at the top.
     context.save();
-    context.rotate(middle);
-    context.fillStyle = prize === 2 ? "#0e2f27" : prize ? "#fff6da" : "#6f8078";
-    context.font = `400 ${prize ? 74 : 60}px ${gameFont("display")}`;
-    context.fillText(prize ? `${String(prize).replace(".", ",")}x` : "0", size / 2 - 44, 4);
+    context.rotate(i * slice);
+    context.fillStyle = "#fff6da";
+    context.font = `400 40px ${gameFont("display")}`;
+    context.fillText(String(number), 0, -size / 2 + 62);
+    context.restore();
+  });
+  // The hub, painted like the felt
+  for (const [radius, color] of [[372, "#e6c06a"], [362, "#1f6b4a"], [262, "#e6c06a"], [254, "#4e2e1f"]] as const) {
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.fillStyle = color;
+    context.fill();
+  }
+  context.fillStyle = "#bcd65f";
+  context.font = `400 74px ${gameFont("display")}`;
+  context.fillText("WASABI", 0, -126);
+  context.fillText("RULETA", 0, 138);
+  return canvasTexture(canvas);
+}
+
+export interface CasinoModel extends VenueModel {
+  /** Turns the wheel, or the reels, until they show the result of `section`. */
+  spin: (game: Game, section: number, seconds: number) => void;
+  /** Flashes the lights of the winning game. */
+  celebrate: (game: Game) => void;
+}
+
+const PARTY_SECONDS = 5;
+const REEL_RADIUS = 0.17;
+const SYMBOL_NAMES = Object.keys(SYMBOLS) as SlotSymbol[];
+/** Turn of a reel that shows a symbol to whoever stands in front. */
+const facing = (symbol: SlotSymbol) =>
+  Math.PI * 2 * (0.75 - (SYMBOL_NAMES.indexOf(symbol) + 0.5) / SYMBOL_NAMES.length);
+
+/** The strip of a reel: every symbol once, lying on its side, as it wraps round. */
+function createReelTexture() {
+  const [around, across] = [200, 256];
+  const { canvas, context } = createCanvas(around * SYMBOL_NAMES.length, across);
+  SYMBOL_NAMES.forEach((symbol, i) => {
+    context.fillStyle = i % 2 ? "#f3ead0" : "#fff8e4";
+    context.fillRect(i * around, 0, around, across);
+    context.save();
+    context.translate((i + 0.5) * around, across / 2);
+    context.rotate(-Math.PI / 2);
+    context.scale(1.6, 1.6);
+    context.translate(-50, -50);
+    for (const { d, fill } of SYMBOL_ART[symbol]) {
+      const path = new Path2D(d);
+      // A dark outline, so that pale symbols stand out from the paper.
+      context.strokeStyle = "#3a2a1c";
+      context.lineWidth = 3;
+      context.stroke(path);
+      context.fillStyle = fill;
+      context.fill(path, "evenodd");
+    }
     context.restore();
   });
   return canvasTexture(canvas);
 }
 
-export interface CasinoModel extends VenueModel {
-  /** Turns the wheel until this section of WHEEL is at the top. */
-  spin: (section: number, seconds: number) => void;
+/** Bulbs that flash on their own: every other one belongs to each half. */
+function createMarquee(materials: KitMaterials, random: ReturnType<typeof createRandom>, spots: [number, number, number][]) {
+  const halves = [new Group(), new Group()].map((group, half) => {
+    const pieces = new Pieces(random);
+    for (const spot of spots.filter((_, i) => i % 2 === half)) pieces.ball("glow", spot, 0.022, "#ffdf9e");
+    pieces.finish(group, materials);
+    const material = materials.glow.clone();
+    for (const mesh of group.children as Mesh[]) mesh.material = material;
+    return { group, material };
+  });
+  return {
+    groups: halves.map(({ group }) => group),
+    /** Without a time, they rest. */
+    flash(time: number | null) {
+      halves.forEach(({ material }, half) => {
+        material.color.setScalar(time === null ? 1 : Math.floor(time * 7) % 2 === half ? 3.2 : 0.25);
+      });
+    },
+  };
 }
 
-/** Warm room with a wheel of fortune, a felt table and slot machines. */
+/** Warm room with a roulette, a felt table and slot machines. */
 export function createCasino(materials: KitMaterials, ceiling: number): CasinoModel {
   const root = new Group();
   const random = createRandom(99);
@@ -106,7 +187,7 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
   parts.metal.tube(ring(RADIUS + 0.02, 0.03), 0.045, 0.045, 12, "#d3a548");
   WHEEL.forEach((_, i) => {
     const angle = ((i + 0.5) / WHEEL.length) * Math.PI * 2 + Math.PI / 2;
-    parts.ball("metal", [Math.cos(angle) * (RADIUS - 0.03), Math.sin(angle) * (RADIUS - 0.03), 0.07], 0.022, "#ffe5a0");
+    parts.ball("metal", [Math.cos(angle) * (RADIUS - 0.03), Math.sin(angle) * (RADIUS - 0.03), 0.07], 0.014, "#ffe5a0");
   });
   parts.ball("metal", [0, 0, 0.05], [0.13, 0.13, 0.06], "#d3a548");
   parts.ball("gloss", [0, 0, 0.1], [0.055, 0.055, 0.03], "#bcd65f");
@@ -122,17 +203,18 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
     return [Math.cos(angle) * (RADIUS + 0.17), centre.y + Math.sin(angle) * (RADIUS + 0.17)] as const;
   });
   paint.tube(ring(RADIUS + 0.17, 0).map((point) => point.add(centre).setZ(-4.72)), 0.05, 0.05, 8, "#3a1015");
-  for (const [x, y] of bulbs) pieces.ball("glow", [x, y, -4.66], 0.022, "#ffdf9e");
+  const wheelLights = createMarquee(materials, random, bulbs.map(([x, y]) => [x, y, -4.66]));
+  root.add(...wheelLights.groups);
 
   // Felt table with chips
   pieces.board([2.7, 0.1, 0.96], [0, 0.88, -3.5], "#4e2e1f");
   paint.box({ size: [2.52, 0.02, 0.8], position: [0, 0.935, -3.5], color: "#1f6b4a" });
   gloss.box({ size: [2.74, 0.07, 0.09], position: [0, 0.95, -3.03], color: "#2a1610" });
   for (const x of [-1.1, 1.1]) pieces.can("wood", [x, 0, -3.5], 0.84, 0.17, 0.11, "#3d2418", 14);
-  for (const [i, prize] of [1.4, 1.6, 1.8, 2].entries()) {
+  for (const [i, color] of [POCKET_COLORS.red, POCKET_COLORS.black, POCKET_COLORS.green, POCKET_COLORS.red].entries()) {
     const x = -0.78 + i * 0.52;
     paint.box({ size: [0.4, 0.004, 0.34], position: [x, 0.947, -3.42], color: "#e8d9a4" });
-    paint.box({ size: [0.38, 0.005, 0.32], position: [x, 0.948, -3.42], color: PRIZE_COLORS[prize] });
+    paint.box({ size: [0.38, 0.005, 0.32], position: [x, 0.948, -3.42], color });
     const height = 3 + ((i * 5) % 6);
     for (let chip = 0; chip < height; chip++) {
       pieces.can("gloss", [x + 0.05 * Math.sin(chip), 0.95 + chip * 0.014, -3.7], 0.012, 0.036, 0.036, ["#c2512f", "#f3ead0", "#2f5a8c"][(chip + i) % 3], 18);
@@ -144,6 +226,8 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
   const screen = canvasScreen();
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
+      // The middle one of the right side is the one that works.
+      if (side === 1 && i === 1) continue;
       const z = -1.38 - i * 0.92;
       const x = side * 4.18;
       const turn: [number, number, number] = [0, (-side * Math.PI) / 2, 0];
@@ -166,6 +250,47 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
     }
   }
   root.add(screens);
+
+  // --- The machine that works, on the right side: it looks towards -x ------------
+  const [front, middle, windowY] = [4.04, -2.3, 1.36];
+  gloss.box({ size: [0.56, 0.98, 1], position: [4.18, 0.49, middle], color: "#8a2430" });
+  metal.box({ size: [0.6, 0.05, 1.04], position: [4.18, 1, middle], color: "#d3a548" });
+  // The window: the cabinet around it, open where the reels are.
+  gloss.box({ size: [0.42, 0.18, 1], position: [front + 0.21, 1.11, middle], color: "#8a2430" });
+  gloss.box({ size: [0.42, 0.34, 1], position: [front + 0.21, 1.69, middle], color: "#8a2430" });
+  for (const side of [-1, 1]) gloss.box({ size: [0.42, 0.32, 0.13], position: [front + 0.21, windowY, middle + side * 0.435], color: "#8a2430" });
+  paint.box({ size: [0.02, 0.34, 0.78], position: [4.45, windowY, middle], color: "#17100d" });
+  for (const y of [1.19, 1.53]) metal.box({ size: [0.03, 0.025, 0.79], position: [front - 0.005, y, middle], color: "#d3a548" });
+  for (const z of [-0.382, -0.1225, 0.1225, 0.382]) metal.box({ size: [0.02, 0.32, 0.018], position: [front - 0.002, windowY, middle + z], color: "#d3a548" });
+  // Arrows that mark the line that counts
+  for (const side of [-1, 1]) {
+    glow.tube([new Vector3(front - 0.02, windowY, middle + side * 0.45), new Vector3(front - 0.02, windowY, middle + side * 0.395)], 0.028, 0.002, 4, "#ff5a3c", { capped: true });
+  }
+  metal.box({ size: [0.1, 0.04, 0.6], position: [3.87, 0.6, middle], color: "#c9cfd0" });
+  metal.box({ size: [0.02, 0.14, 0.62], position: [3.9, 0.66, middle], color: "#2a1610" });
+  for (let button = 0; button < 5; button++) glow.box({ size: [0.05, 0.02, 0.09], position: [3.93, 1.03, middle - 0.3 + button * 0.15], color: button === 4 ? "#ff5a3c" : "#ffcf5a" });
+  // The lever
+  metal.tube([new Vector3(4.18, 1.05, middle + 0.53), new Vector3(4.1, 1.55, middle + 0.6)], 0.018, 0.018, 8, "#c9cfd0");
+  pieces.ball("gloss", [4.1, 1.59, middle + 0.61], 0.055, "#e2402f");
+  const title = createNeon("TRAGAMONEDAS", 0.98, 0.2, "#ffb23e");
+  title.position.set(front - 0.012, 1.7, middle);
+  title.rotation.y = -Math.PI / 2;
+  root.add(title);
+  const slotLights = createMarquee(materials, random, [
+    ...Array.from({ length: 11 }, (_, i): [number, number, number] => [front - 0.012, 1.85, middle - 0.45 + i * 0.09]),
+    ...Array.from({ length: 11 }, (_, i): [number, number, number] => [front - 0.012, 1.565, middle - 0.45 + i * 0.09]),
+  ]);
+  root.add(...slotLights.groups);
+  const strip = new MeshBasicMaterial({ map: createReelTexture(), color: new Color("#e8e2d4") });
+  const drum = new CylinderGeometry(REEL_RADIUS, REEL_RADIUS, 0.225, 48, 1, true).rotateX(Math.PI / 2);
+  // From the left of who plays to the right.
+  const reels = (["dorado", "wasabi", "mojarra"] as const).map((symbol, i) => {
+    const reel = new Mesh(drum, strip);
+    reel.position.set(front + REEL_RADIUS + 0.012, windowY, middle + (i - 1) * 0.245);
+    reel.rotation.z = facing(symbol);
+    root.add(reel);
+    return { reel, from: reel.rotation.z, to: reel.rotation.z, seconds: 1 };
+  });
 
   // Curtains at the entrance
   const curtain = new MeshPhysicalMaterial({ color: "#7c1a24", roughness: 0.9, sheen: 0.8, side: DoubleSide });
@@ -211,21 +336,56 @@ export function createCasino(materials: KitMaterials, ceiling: number): CasinoMo
   pieces.finish(root, materials);
 
   let turn = { from: 0, to: 0, start: 0, seconds: 1 };
+  let reelsStart = 0;
   let now = 0;
+  let party: { lights: typeof wheelLights; until: number } | null = null;
+  let lit: { lamp: Lamp; color: Color; intensity: number }[] = [];
   return {
     root,
     lamps,
-    spin(section, seconds) {
+    onLit: (placed) => {
+      lit = placed.map((lamp) => ({ lamp, color: lamp.color.clone(), intensity: lamp.intensity }));
+    },
+    spin(game, section, seconds) {
+      if (game === "slots") {
+        reelsStart = now;
+        symbolsOf(section).forEach((symbol, i) => {
+          const it = reels[i];
+          const goal = facing(symbol);
+          it.from = it.reel.rotation.z % (Math.PI * 2);
+          // Forwards, so that the symbols fall, after some whole turns.
+          it.to = goal + Math.PI * 2 * (Math.ceil((it.from - goal) / (Math.PI * 2)) + 5 + i * 2);
+          it.seconds = seconds * REEL_STOPS[i];
+        });
+        return;
+      }
       const slice = (Math.PI * 2) / WHEEL.length;
       const from = wheel.rotation.z % (Math.PI * 2);
       // Sections run clockwise, so turning the wheel by `section` slices brings it up.
       const to = Math.PI * 2 * WHEEL_TURNS + section * slice;
       turn = { from, to, start: now, seconds };
     },
+    celebrate(game) {
+      party = { lights: game === "slots" ? slotLights : wheelLights, until: now + PARTY_SECONDS };
+    },
     update(time) {
       now = time;
       const t = Math.min(1, (time - turn.start) / turn.seconds);
       wheel.rotation.z = turn.from + (turn.to - turn.from) * (1 - (1 - t) ** WHEEL_SLOWDOWN);
+      for (const { reel, from, to, seconds } of reels) {
+        const share = Math.min(1, (time - reelsStart) / seconds);
+        reel.rotation.z = from + (to - from) * (1 - (1 - share) ** 2.4);
+      }
+      if (party) {
+        const isOver = time > party.until;
+        party.lights.flash(isOver ? null : time);
+        lit.forEach(({ lamp, color, intensity }, i) => {
+          if (isOver) lamp.color.copy(color);
+          else lamp.color.setHSL((time * 0.8 + i * 0.31) % 1, 0.9, 0.62);
+          lamp.intensity = isOver ? intensity : intensity * (1.1 + 0.5 * Math.sin(time * 14 + i * 2));
+        });
+        if (isOver) party = null;
+      }
       idle(croupier, time, 4.1);
     },
   };

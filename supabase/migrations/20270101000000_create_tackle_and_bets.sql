@@ -1,5 +1,6 @@
--- Equipment made of parts and the bets of the casino. The parts, their prices and
--- the wheel live in src/features/game; these functions apply their result.
+-- Equipment made of parts and the bets of the casino. The parts, their prices,
+-- the roulette and the slot machine live in src/features/game; these functions
+-- apply their result.
 -- Nothing is deleted, and new parameters have a default, so the previous version
 -- of the site keeps working until the new one is live.
 
@@ -55,12 +56,16 @@ grant update (lost_at, value) on public.catches to service_role;
 create table public.bets (
   id uuid primary key,
   player_id uuid not null references public.profiles (id) on delete cascade,
+  game text not null check (game in ('roulette', 'slots')),
+  -- What was chosen on the roulette.
+  choice text,
   kind text not null check (kind in ('points', 'fish')),
   stake integer not null check (stake > 0),
   catch_id bigint references public.catches (id),
-  -- Section of the wheel, from 0, and what it paid.
+  -- Where it stopped (a section of the wheel, or the stops of the reels) and
+  -- what it paid for the choice made.
   section integer not null check (section >= 0),
-  multiplier numeric(4, 2) not null check (multiplier >= 0),
+  multiplier numeric(5, 2) not null check (multiplier >= 0),
   payout integer not null check (payout >= 0),
   created_at timestamptz not null default now()
 );
@@ -215,8 +220,9 @@ $$;
 -- return to the ranking; a fish is lost or multiplies its value. A new kind of
 -- stake needs a branch here and in the check of the table.
 create function public.place_bet(
-  p_player uuid, p_bet uuid, p_kind text, p_stake integer, p_catch bigint,
-  p_section integer, p_multiplier numeric
+  p_player uuid, p_bet uuid, p_game text, p_choice text, p_kind text,
+  p_stake integer, p_catch bigint, p_section integer, p_multiplier numeric,
+  p_limit integer
 ) returns setof public.bets
 language plpgsql
 set search_path = ''
@@ -240,7 +246,7 @@ begin
     if p_stake is null or p_stake <= 0 or p_catch is not null then
       raise exception 'invalid_bet';
     end if;
-    v_payout := round(v_stake * p_multiplier);
+    v_payout := least(round(v_stake * p_multiplier), p_limit);
     update public.profiles set points = points - v_stake + v_payout
       where id = p_player and points >= v_stake;
     if not found then raise exception 'no_points'; end if;
@@ -250,7 +256,7 @@ begin
         and sold_at is null and lost_at is null
       for update;
     if not found then raise exception 'no_fish'; end if;
-    v_payout := round(v_stake * p_multiplier);
+    v_payout := least(round(v_stake * p_multiplier), p_limit);
     update public.catches
       set lost_at = case when v_payout = 0 then now() end,
         value = case when v_payout = 0 then value else v_payout end
@@ -260,8 +266,9 @@ begin
   end if;
 
   return query insert into public.bets
-    (id, player_id, kind, stake, catch_id, section, multiplier, payout)
-    values (p_bet, p_player, p_kind, v_stake, p_catch, p_section, p_multiplier, v_payout)
+    (id, player_id, game, choice, kind, stake, catch_id, section, multiplier, payout)
+    values (p_bet, p_player, p_game, p_choice, p_kind, v_stake, p_catch, p_section,
+      p_multiplier, v_payout)
     returning *;
 end;
 $$;

@@ -4,7 +4,8 @@
  *
  * Each plan has its own origin and its customers arrive from +z.
  */
-export type VenueKind = "fishmonger" | "tackle" | "casino" | "dance" | "dj" | "radio";
+/** "lobo" moves around: the game places it. */
+export type VenueKind = "fishmonger" | "tackle" | "casino" | "slots" | "dance" | "dj" | "radio" | "lobo";
 
 export interface Rect {
   left: number;
@@ -37,9 +38,11 @@ export const VENUE_NAMES: Record<VenueKind, string> = {
   fishmonger: "Pescadería",
   tackle: "Tienda de pesca",
   casino: "Casino",
+  slots: "Tragamonedas",
   dance: "Boliche",
   dj: "Cabina del DJ",
   radio: "Radio Wasabi",
+  lobo: "El Lobo",
 };
 
 /** Counter along z = 0 and the seller behind it. */
@@ -55,7 +58,7 @@ export const TACKLE_SHOP = {
   uses: [{ kind: "tackle", x: 0, z: 0.8, radius: 1.8 }],
 } satisfies VenuePlan;
 
-/** Room of 9 x 4.6 metres, open at z = 0, with the wheel at the back. */
+/** Room of 9 x 4.6 metres, open at z = 0: the roulette at the back and the slot machine on a side. */
 export const CASINO = {
   blocks: [
     { left: -1.45, right: 1.45, back: -4.9, front: -3 },
@@ -63,7 +66,10 @@ export const CASINO = {
     { left: 3.75, right: 4.6, back: -3.7, front: -0.9 },
   ],
   people: [],
-  uses: [{ kind: "casino", x: 0, z: -2.3, radius: 1.6, look: { x: 0, y: 2.05, z: -4.56 } }],
+  uses: [
+    { kind: "casino", x: 0, z: -2.3, radius: 1.6, look: { x: 0, y: 2.05, z: -4.56 } },
+    { kind: "slots", x: 2.7, z: -2.3, radius: 1.3, look: { x: 4.05, y: 1.45, z: -2.3 } },
+  ],
 } satisfies VenuePlan;
 
 /** Room of 5.8 x 10.3 metres with the origin at its centre and the booth at the back. */
@@ -80,7 +86,8 @@ export const CLUB = {
   ],
   uses: [
     { kind: "dj", x: 0, z: -3.2, radius: 1.1 },
-    { kind: "dance", x: 0, z: -0.8, radius: 1.5 },
+    // Behind El Lobo, who dances in the middle of the floor.
+    { kind: "dance", x: 0, z: 1.3, radius: 1.3 },
   ],
 } satisfies VenuePlan;
 

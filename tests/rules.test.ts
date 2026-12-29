@@ -9,7 +9,22 @@ import {
   type Bait,
   type Species,
 } from "../src/features/game/catalog.ts";
-import { payout, POINTS_BET, PRIZE_COLORS, WHEEL } from "../src/features/game/casino.ts";
+import {
+  colorOf,
+  findRouletteBet,
+  isChoice,
+  MAX_PRIZE,
+  OUTCOMES,
+  payout,
+  pays,
+  POINTS_BET,
+  REEL,
+  ROULETTE_BETS,
+  stopsOf,
+  SYMBOLS,
+  WHEEL,
+  type Game,
+} from "../src/features/game/casino.ts";
 import {
   assemble,
   equip,
@@ -213,16 +228,41 @@ test("players who had a rod keep a reel, a line and a hook of its size", () => {
   }
 });
 
-test("the wheel pays between 1.4 and 2 times and favours the house a little", () => {
-  const prizes = WHEEL.filter((prize) => prize > 0);
-  assert.equal(Math.min(...prizes), 1.4);
-  assert.equal(Math.max(...prizes), 2);
-  assert.ok(WHEEL.some((prize) => prize === 0));
-  const average = WHEEL.reduce<number>((sum, prize) => sum + prize, 0) / WHEEL.length;
-  assert.ok(average > 0.85 && average < 1, String(average));
-  // Even the smallest win brings back more than it cost.
-  assert.ok(payout(POINTS_BET.min, 1.4) > POINTS_BET.min);
-  for (const prize of WHEEL) assert.ok(PRIZE_COLORS[prize]);
+/** Times the stake that a game gives back on average, and how often it gives something. */
+function odds(game: Game, choice?: string) {
+  const results = Array.from({ length: OUTCOMES[game] }, (_, section) => pays(game, choice, section));
+  return {
+    back: results.reduce((sum, times) => sum + times, 0) / results.length,
+    wins: results.filter((times) => times > 0).length / results.length,
+  };
+}
+
+test("the roulette has its 37 numbers and every bet favours the house equally", () => {
+  assert.equal(new Set(WHEEL).size, 37);
+  assert.equal(Math.max(...WHEEL), 36);
+  assert.equal(WHEEL.filter((n) => colorOf(n) === "red").length, 18);
+  assert.equal(WHEEL.filter((n) => colorOf(n) === "black").length, 18);
+  for (const { id } of ROULETTE_BETS) {
+    assert.ok(Math.abs(odds("roulette", id).back - 36 / 37) < 1e-9, id);
+  }
+  assert.ok(ROULETTE_BETS.every(({ id }) => !findRouletteBet(id)!.wins(0) || id === "n0"));
+});
+
+test("the slot machine gives back most of what is bet, and often", () => {
+  const { back, wins } = odds("slots");
+  assert.ok(back > 0.9 && back < 0.95, String(back));
+  assert.ok(wins > 0.3, String(wins));
+  assert.deepEqual(new Set(REEL), new Set(Object.keys(SYMBOLS)));
+  const section = 3 + 7 * REEL.length + 15 * REEL.length ** 2;
+  assert.deepEqual(stopsOf(section), [3, 7, 15]);
+});
+
+test("a game accepts only its own choices and no prize goes over the limit", () => {
+  assert.ok(isChoice("roulette", "red") && isChoice("roulette", "n36") && isChoice("slots", undefined));
+  assert.ok(!isChoice("roulette", "n37") && !isChoice("roulette", undefined) && !isChoice("slots", "red"));
+  assert.equal(payout(POINTS_BET.max, 36), MAX_PRIZE);
+  assert.equal(payout(POINTS_BET.min, 1.5), 8);
+  assert.equal(payout(100, 0), 0);
 });
 
 test("reeling without rest snaps the line with a strong fish", () => {

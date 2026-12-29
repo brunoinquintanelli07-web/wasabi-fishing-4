@@ -22,7 +22,7 @@ import { skinLimbs, type Limb } from "./implicit";
 import { smoothstep } from "./noise";
 
 type Side = "Left" | "Right";
-type Joint =
+export type Joint =
   | "pelvis" | "waist" | "chest" | "head"
   | `${"arm" | "forearm" | "thigh" | "calf" | "foot"}${Side}`;
 
@@ -31,8 +31,10 @@ export interface Look {
   hair: string;
   hairstyle: "long" | "bob" | "ponytail" | "short";
   top: string;
-  /** Sleeves to the wrist or to the elbow. */
-  sleeves: "long" | "short";
+  /** Sleeves to the wrist, pushed up the forearm or to the elbow. */
+  sleeves: "long" | "pushed" | "short";
+  /** How much the top stands out from the body, in metres: a hoodie, not a shirt. */
+  loose?: number;
   bottom: string;
   shoes: string;
   /** Colour of an apron over the clothes. */
@@ -173,7 +175,7 @@ function createBody(build: Look["build"]) {
   return body;
 }
 
-const HEM = { long: 0.905, short: 1.225 };
+const HEM = { long: 0.905, pushed: 1.035, short: 1.225 };
 /** How much a garment stands out from the body. */
 const THICKNESS = 0.007;
 
@@ -188,8 +190,11 @@ function addClothes(geometry: BufferGeometry, look: Look) {
   const clothes = new Float32Array(position.count * 4);
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [Math.abs(position.getX(i)), position.getY(i), position.getZ(i)];
-    const isArm = x > 0.125 + (1.4 - y) * 0.13 && y > 0.7 && y < 1.44;
-    const neckline = 1.425 - Math.max(0, z) * (look.build === "woman" ? 0.75 : 0.35) - Math.max(0, 0.08 - x) * 0.25;
+    // Below the elbows the arms hang far from the body: the sides of the hips are not arm.
+    const isArm = x > 0.125 + (1.4 - y) * 0.13 && (y >= 1.04 || x > 0.188) && y > 0.7 && y < 1.44;
+    // A loose top, such as a hoodie, also covers the slope of the shoulders.
+    const collar = 1.425 + (look.loose ?? 0) * 3 * smoothstep(0.03, 0.08, x);
+    const neckline = collar - Math.max(0, z) * (look.build === "woman" ? 0.75 : 0.35) - Math.max(0, 0.08 - x) * 0.25;
     const trousers = isArm ? -1 : 1 - y;
     const top = isArm ? y - HEM[look.sleeves] : Math.min(y - 0.945, neckline - y);
     const width = 0.1 + 0.085 * smoothstep(1.16, 1.02, y);
@@ -197,11 +202,12 @@ function addClothes(geometry: BufferGeometry, look: Look) {
     const shoes = 0.075 + 0.045 * smoothstep(0, 0.05, z) - y;
     clothes.set([trousers, top, apron, shoes], i * 4);
     const cover = smoothstep(-0.004, 0.012, Math.max(trousers, top)) + smoothstep(-0.004, 0.012, apron) * 0.8;
+    const out = THICKNESS * cover + (look.loose ?? 0) * smoothstep(-0.004, 0.02, top);
     position.setXYZ(
       i,
-      position.getX(i) + normal.getX(i) * THICKNESS * cover,
-      y + normal.getY(i) * THICKNESS * cover,
-      z + normal.getZ(i) * THICKNESS * cover,
+      position.getX(i) + normal.getX(i) * out,
+      y + normal.getY(i) * out,
+      z + normal.getZ(i) * out,
     );
   }
   geometry.setAttribute("clothes", new Float32BufferAttribute(clothes, 4));
@@ -305,6 +311,12 @@ function createBeard(look: Look): BufferGeometry {
 
 const DOWN = v(0, -1, 0);
 
+/** How every joint is turned and where the hips are, to move from one pose to another. */
+export interface Pose {
+  turns: Quaternion[];
+  hips: Vector3;
+}
+
 /** A person with joints. Its origin is on the floor and it looks towards +z. */
 export class Figure {
   readonly root = new Group();
@@ -348,8 +360,51 @@ export class Figure {
   }
 
   /** Radians: forward, turn and lean. */
-  bend(joint: "waist" | "chest" | "head", x: number, y: number, z: number) {
+  bend(joint: Joint, x: number, y: number, z: number) {
     this.bones[joint].rotation.set(x, y, z);
+  }
+
+  /** Puts the hips at a height over the floor, tipped forward: to crouch. */
+  crouch(height: number, back: number, pitch: number) {
+    this.bones.pelvis.position.set(0, height, back);
+    this.bones.pelvis.rotation.set(pitch, 0, 0);
+  }
+
+  /** Points an arm in a direction of the figure, however the body is bent. */
+  point(side: Side, direction: Vector3, elbow: number) {
+    const s = side === "Left" ? 1 : -1;
+    const { pelvis, waist, chest } = this.bones;
+    const torso = this.turn.copy(pelvis.quaternion).multiply(waist.quaternion).multiply(chest.quaternion).invert();
+    this.bones[`arm${side}`].quaternion
+      .setFromUnitVectors(this.rest.set(s * 0.22, -0.975, 0).normalize(), this.helper.copy(direction).normalize())
+      .premultiply(torso);
+    this.bones[`forearm${side}`].rotation.set(-elbow, 0, 0);
+  }
+
+  /** Hangs something from a joint. It is given where it goes on a figure at rest. */
+  attach(joint: Joint, mesh: Mesh) {
+    const { x, y, z } = JOINTS[joint].at;
+    mesh.position.x -= x;
+    mesh.position.y -= y;
+    mesh.position.z -= z;
+    this.bones[joint].add(mesh);
+  }
+
+  snapshot(): Pose {
+    return {
+      turns: NAMES.map((name) => this.bones[name].quaternion.clone()),
+      hips: this.bones.pelvis.position.clone(),
+    };
+  }
+
+  /** Mixes a pose taken before with the current one: 0 is the old one. */
+  blend({ turns, hips }: Pose, share: number) {
+    NAMES.forEach((name, i) => {
+      const { quaternion } = this.bones[name];
+      this.turn.copy(quaternion);
+      quaternion.copy(turns[i]).slerp(this.turn, share);
+    });
+    this.bones.pelvis.position.lerpVectors(hips, this.helper.copy(this.bones.pelvis.position), share);
   }
 
   /** Raises an arm: 0 hangs, 1 is horizontal, 2 points up. */
@@ -371,7 +426,7 @@ export class Figure {
   stand(hips: { x: number; y: number; z: number; turn?: number }, feet: Record<Side, { x: number; y: number; z: number }>) {
     const { pelvis } = this.bones;
     pelvis.position.set(hips.x, JOINTS.pelvis.at.y + hips.y, hips.z);
-    pelvis.rotation.y = hips.turn ?? 0;
+    pelvis.rotation.set(0, hips.turn ?? 0, 0);
     for (const side of ["Left", "Right"] as const) {
       const thigh = this.bones[`thigh${side}`];
       const to = this.helper.set(feet[side].x, feet[side].y + ANKLE, feet[side].z);

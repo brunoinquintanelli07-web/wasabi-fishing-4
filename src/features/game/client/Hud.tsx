@@ -7,7 +7,7 @@ import { formatWeight } from "@/features/scoreboard/format";
 import { findBait, findSpecies, illustrationOf, pictureOf } from "../catalog";
 import { partOf } from "../gear";
 import styles from "./Hud.module.css";
-import type { FishingSession, Panel, Phase, View } from "./session";
+import { formatClock, type FishingSession, type Panel, type Phase, type View } from "./session";
 import type { VenueKind } from "@/features/venues/plans";
 
 const number = new Intl.NumberFormat("es-UY");
@@ -88,6 +88,8 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
         </span>
       </button>
 
+      <RadioLock sounds={session.sounds} />
+
       {phase !== "caught" && !panel && !view.spin && <span className={styles.sight} aria-hidden="true" />}
 
       <div className={styles.bottom}>
@@ -134,7 +136,9 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
 const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
   fishmonger: "Vender peces",
   tackle: "Ver la tienda",
-  casino: "Apostar en la rueda",
+  casino: "Jugar a la ruleta",
+  slots: "Jugar a la tragamonedas",
+  lobo: "Hablarle a El Lobo",
   dj: "Pedir otro tema",
 };
 
@@ -147,14 +151,25 @@ function MuteButton({ sounds }: { sounds: FishingSession["sounds"] }) {
   );
 }
 
+/** While El Lobo has the radio, how long it lasts is always in sight. */
+function RadioLock({ sounds }: { sounds: FishingSession["sounds"] }) {
+  const { lock } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
+  if (lock === null) return null;
+  return (
+    <p className={styles.lock}>
+      El Lobo tiene la radio <strong>{formatClock(lock)}</strong>
+    </p>
+  );
+}
+
 /** What the player has in front. It is a button, so it also works by touch. */
 function Prompt({ near, session, isDancing, onUse, onSongs }: {
   near: VenueKind; session: FishingSession; isDancing: boolean; onUse: () => void; onSongs: () => void;
 }) {
   const { sounds } = session;
-  const { isOn } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
+  const { isOn, lock } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
   const label =
-    near === "radio" ? (isOn ? "Apagar la radio" : "Encender la radio")
+    near === "radio" ? (lock !== null ? "Radio ocupada" : isOn ? "Apagar la radio" : "Encender la radio")
     : near === "dance" ? (isDancing ? "Dejar de bailar" : "Bailar")
     : ACTIONS[near];
   return (

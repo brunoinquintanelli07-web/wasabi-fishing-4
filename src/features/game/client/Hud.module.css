@@ -433,3 +433,26 @@
     top: calc(var(--edge) + 6.5rem);
   }
 }
+
+.lock {
+  position: absolute;
+  top: calc(var(--edge, 1rem) + 4.25rem);
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding: 0.375rem 1.125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--nori);
+  background: var(--ginger);
+  border-radius: 99rem;
+  transform: translateX(-50%);
+}
+
+.lock strong {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}

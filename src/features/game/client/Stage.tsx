@@ -6,6 +6,8 @@ import { MathUtils, PerspectiveCamera, type Camera, type Group, type Scene, type
 import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
+import type { Game } from "../casino";
+import type { Lobo } from "../lobo";
 import { PLAYER_LAYER, Rig } from "./Rig";
 import { Showcase } from "./Showcase";
 import { SPIN_SECONDS, type FishingSession, type Place } from "./session";
@@ -13,13 +15,15 @@ import { SPIN_SECONDS, type FishingSession, type Place } from "./session";
 export interface World {
   root: Group;
   environment: Texture;
-  update: (time: number, delta: number, camera: Camera) => void;
+  update: (time: number, delta: number, camera: Camera, lobo: Lobo) => void;
   /** Compiles every shader without blocking the page. */
   prepare: (scene: Scene, camera: Camera) => Promise<unknown>;
   splash: (x: number, z: number, strength: number) => void;
   setRadio: (isOn: boolean) => void;
-  /** Turns the wheel of the casino until a section is at the top. */
-  spinWheel: (section: number, seconds: number) => void;
+  /** Turns the roulette or the reels of the casino until they show a result. */
+  spin: (game: Game, section: number, seconds: number) => void;
+  /** The lights of the game that was won. */
+  celebrate: (game: Game) => void;
 }
 
 /** What the map panel draws. */
@@ -187,10 +191,14 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
 
   useEffect(() => {
     let last: number | null = null;
+    let won: unknown = null;
     return session.subscribe(() => {
-      const section = session.getView().spin?.section ?? null;
-      if (section !== null && last === null) world.spinWheel(section, SPIN_SECONDS);
+      const { spin, prize } = session.getView();
+      const section = spin?.section ?? null;
+      if (spin && section !== null && last === null) world.spin(spin.game, section, SPIN_SECONDS[spin.game]);
       last = section;
+      if (prize && prize !== won) world.celebrate(prize.game);
+      won = prize;
     });
   }, [session, world]);
 
@@ -203,7 +211,7 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
     session.update(delta);
     rig.update(delta, camera, isStill ? 0 : speed);
     session.sounds.update(clock.elapsedTime, session.player, session.heading);
-    if (!session.exhibit) world.update(clock.elapsedTime, delta, camera);
+    if (!session.exhibit) world.update(clock.elapsedTime, delta, camera, session.lobo);
   });
 
   // With a priority, this replaces the drawing of the canvas.

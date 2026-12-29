@@ -1,7 +1,16 @@
 import { Vector3 } from "three";
 import { retrieveLength } from "../bite";
-import { WHEEL, WHEEL_SLOWDOWN, WHEEL_TURNS } from "../casino";
-import { BAITS, findBait, findSpecies } from "../catalog";
+import {
+  colorOf,
+  symbolsOf,
+  SYMBOLS,
+  WHEEL,
+  WHEEL_SLOWDOWN,
+  WHEEL_TURNS,
+  type Game,
+  type StakeKind,
+} from "../casino";
+import { BAITS, findBait, findSpecies, type SpeciesId } from "../catalog";
 import {
   isTooStrong,
   kilosHeld,
@@ -12,9 +21,11 @@ import {
   type FightResult,
 } from "../fight";
 import { assemble, findGear, partOf, SLOT_NAMES, weakestParts, type Setup, type Slot } from "../gear";
+import type { Effect } from "@/features/audio/effects";
 import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Venue, VenueKind } from "@/features/venues/plans";
-import type { BetResult, FishingSpot, GameState, StoredFish } from "../types";
+import { Lobo } from "../lobo";
+import type { BetResult, FishingSpot, GameState, Point, StoredFish } from "../types";
 import { act, RequestError } from "./api";
 import type { Exhibit } from "./Showcase";
 
@@ -32,10 +43,27 @@ export type Phase =
 
 /** Panels opened from anywhere with a key, and those of an establishment. */
 export type FreePanel = "ranking" | "backpack" | "map";
-export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "radio" | null;
+export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "slots" | "radio" | null;
 
-/** What a player puts on the wheel. */
-export type Stake = { kind: "points"; points: number } | { kind: "fish"; catchId: number };
+/** What a player bets, and on which game. */
+export type Stake = { game: Game; choice?: string } & (
+  | { kind: "points"; points: number }
+  | { kind: "fish"; catchId: number }
+);
+
+/** What was bet the last time, so that the tables open as they were left. */
+export interface BetMemory {
+  kind: StakeKind;
+  points: number;
+  /** Of the roulette. */
+  choice: string;
+}
+
+/** A bet that was won, while it is celebrated. */
+export interface Prize extends BetResult {
+  /** Of the fish that was bet. */
+  speciesId?: SpeciesId;
+}
 
 /** What React shows. Values that change on every frame live in the session. */
 export interface View {
@@ -49,7 +77,8 @@ export interface View {
   message: { text: string; bad: boolean } | null;
   caught: StoredFish | null;
   /** A bet in progress. The section is known when the server answers. */
-  spin: { section: number | null } | null;
+  spin: { game: Game; section: number | null } | null;
+  prize: Prize | null;
   /** A purchase, a sale or a change of equipment is being saved. */
   busy: boolean;
   signedOut: boolean;
@@ -64,13 +93,24 @@ export interface Place {
   venues: Venue[];
   spots: FishingSpot[];
   spotAt: (x: number, z: number) => FishingSpot | undefined;
+  /** Where El Lobo runs, from the dance floor to the radio. */
+  lobo: { path: Point[]; radio: Point };
 }
 
 const SHORTEST_CAST = 3.5;
 const CHARGE_SECONDS = 1.25;
 const FLIGHT_SECONDS = 1;
 const MESSAGE_MS = 4500;
-export const SPIN_SECONDS = 5;
+export const SPIN_SECONDS: Record<Game, number> = { roulette: 5, slots: 3.6 };
+const PRIZE_MS = 5500;
+/** Seconds between clicks of the reel of the rod. */
+const REEL_CLICK = 0.11;
+/** How close the player can get to El Lobo, in metres. */
+const LOBO_ROOM = 0.5;
+/** What sounds when a phase begins. */
+const PHASE_SOUNDS: Partial<Record<Phase, Effect>> = {
+  casting: "cast", bite: "bite", fighting: "strike", caught: "caught",
+};
 /** An attack is seen for this long, even when the server answers sooner. */
 const ATTACK_MS = 600;
 /** Metres before the attack in which the fish swims behind the lure. */
@@ -89,6 +129,9 @@ const ENDINGS: Record<Exclude<FightResult, "landed">, string> = {
   spooled: "Se llevó toda la línea. Hace falta un reel con más metros.",
 };
 
+/** Minutes and seconds. */
+export const formatClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Tries again once. Only for requests that the server applies one time. */
@@ -100,13 +143,24 @@ const insist = <T>(request: () => Promise<T>): Promise<T> =>
   });
 
 const multiplier = new Intl.NumberFormat("es-UY");
+const COLOR_NAMES = { red: "rojo", black: "negro", green: "verde" };
+
+/** What the roulette or the reels showed. */
+export function describeOutcome({ game, section }: Pick<BetResult, "game" | "section">): string {
+  if (game === "slots") return symbolsOf(section).map((symbol) => SYMBOLS[symbol].name).join(", ");
+  return `Salió el ${WHEEL[section]} ${COLOR_NAMES[colorOf(WHEEL[section])]}`;
+}
+
 const kilos = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 1 });
 
-function describeBet({ kind, stake, multiplier: prize, payout }: BetResult, fish: string): string {
-  if (payout === 0) return kind === "points" ? `Salió 0. Perdiste ${stake} puntos.` : `Salió 0. Perdiste tu ${fish}.`;
-  return kind === "points"
-    ? `¡Salió ${multiplier.format(prize)}x! Apostaste ${stake} y volvieron ${payout} puntos.`
-    : `¡Salió ${multiplier.format(prize)}x! Tu ${fish} valía ${stake} y ahora vale ${payout}.`;
+function describeBet(result: BetResult, fish: string): string {
+  const { kind, stake, multiplier: prize, payout } = result;
+  const outcome = describeOutcome(result);
+  if (payout === 0) return `${outcome}. Perdiste ${kind === "points" ? `${stake} puntos` : `tu ${fish}`}.`;
+  const won = kind === "points"
+    ? `Apostaste ${stake} y volvieron ${payout} puntos.`
+    : `Tu ${fish} valía ${stake} y ahora vale ${payout}.`;
+  return `${outcome}: ${multiplier.format(prize)}x. ${won}`;
 }
 
 /**
@@ -121,6 +175,11 @@ export class FishingSession {
   private toggles: number[] = [];
   private lag = 0;
   private casts = 0;
+  private reelClick = 0;
+  private prizeTimer = 0;
+  readonly betMemory: BetMemory = { kind: "points", points: 10, choice: "red" };
+  /** El Lobo, who dances until somebody talks to him. */
+  readonly lobo: Lobo;
 
   /** Where the player stands and looks. The camera writes them. */
   readonly player = new Vector3();
@@ -166,9 +225,10 @@ export class FishingSession {
   constructor(place: Place, game: GameState, sounds: SoundSystem) {
     this.place = place;
     this.sounds = sounds;
+    this.lobo = new Lobo(place.lobo.path, place.lobo.radio);
     this.view = {
       phase: "ready", game, panel: null, near: null, isIndoors: false, isDancing: false, message: null, caught: null,
-      spin: null, busy: false, signedOut: false,
+      spin: null, prize: null, busy: false, signedOut: false,
     };
   }
 
@@ -181,7 +241,13 @@ export class FishingSession {
   getView = () => this.view;
 
   private set(changes: Partial<View>) {
-    if (changes.phase && changes.phase !== this.view.phase) this.phaseTime = 0;
+    if (changes.phase && changes.phase !== this.view.phase) {
+      this.phaseTime = 0;
+      const sound = PHASE_SOUNDS[changes.phase];
+      if (sound) this.sounds.effect(sound);
+      // The line falls on the water.
+      if (this.view.phase === "casting" && changes.phase !== "ready") this.sounds.effect("splash");
+    }
     this.view = { ...this.view, ...changes };
     for (const listener of this.listeners) listener();
   }
@@ -233,6 +299,9 @@ export class FishingSession {
 
   /** The line has to reach, and nobody takes it into the café. */
   canWalkTo(x: number, z: number): boolean {
+    // Nobody walks through El Lobo, but whoever is too close can step away.
+    const gap = Math.hypot(this.lobo.x - x, this.lobo.z - z);
+    if (gap < LOBO_ROOM && gap < Math.hypot(this.lobo.x - this.player.x, this.lobo.z - this.player.z)) return false;
     if (!this.isLineOut) return true;
     if (!this.place.isOnDock(x, z)) return false;
     if (this.fight) return true;
@@ -245,6 +314,7 @@ export class FishingSession {
   openPanel(panel: Panel) {
     this.release();
     if (this.view.phase === "charging") this.set({ phase: "ready" });
+    if (panel && panel !== this.view.panel) this.sounds.effect(panel === "backpack" ? "zip" : "open");
     this.set({ panel: this.view.panel === panel ? null : panel, isDancing: false });
   }
 
@@ -256,7 +326,12 @@ export class FishingSession {
     // Nobody lets a fish go to turn the radio on.
     if (!this.isLineOut || this.view.phase === "waiting") {
       let nearest = Infinity;
-      for (const { kind, x, z, radius, look } of this.place.venues) {
+      const { lobo } = this;
+      // He can only be talked to while he dances.
+      const venues: Venue[] = lobo.isBusy
+        ? this.place.venues
+        : [...this.place.venues, { kind: "lobo", x: lobo.x, z: lobo.z, radius: 1.4 }];
+      for (const { kind, x, z, radius, look } of venues) {
         if (this.isLineOut && kind !== "radio") continue;
         const distance = Math.hypot(x - this.player.x, z - this.player.z);
         const [dx, dz] = [(look?.x ?? x) - this.player.x, (look?.z ?? z) - this.player.z];
@@ -274,8 +349,16 @@ export class FishingSession {
   use() {
     const { near, isDancing, phase, spin } = this.view;
     if (!near || spin || phase === "charging") return;
-    if (near === "radio") this.sounds.toggleRadio();
-    else if (near === "dj") {
+    if (near === "radio") {
+      const locked = this.sounds.getView().lock;
+      if (locked === null) this.sounds.toggleRadio();
+      else this.say(`El Lobo tiene la radio por ${formatClock(locked)} más.`);
+    } else if (near === "lobo") {
+      if (this.lobo.start(this.player)) {
+        this.set({ near: null, isDancing: false });
+        this.say("El Lobo dejó de bailar y te está mirando…");
+      }
+    } else if (near === "dj") {
       this.sounds.nextClubSong();
       this.say(`El DJ puso «${this.sounds.clubTitle}».`);
     } else if (near === "dance") this.set({ isDancing: !isDancing });
@@ -286,34 +369,72 @@ export class FishingSession {
     if (this.view.isDancing) this.set({ isDancing: false });
   }
 
-  /** Where to stand and look while the wheel turns. */
+  /** Where to stand and look while the wheel or the reels turn. */
   get stage(): Venue | null {
-    if (!this.view.spin) return null;
-    return this.place.venues.find(({ kind }) => kind === "casino") ?? null;
+    const { spin } = this.view;
+    if (!spin) return null;
+    const kind = spin.game === "slots" ? "slots" : "casino";
+    return this.place.venues.find((venue) => venue.kind === kind) ?? null;
   }
 
   /**
-   * One turn of the wheel. The server has already decided when it starts to
-   * turn; the player finds out when it stops.
+   * One turn of the roulette or of the slot machine. The server has already
+   * decided when it starts to turn; the player finds out when it stops.
    */
   async bet(stake: Stake) {
     if (this.view.busy) return;
     const fish = stake.kind === "fish" && this.view.game.fish.find(({ id }) => id === stake.catchId);
     const input = { betId: crypto.randomUUID(), ...stake };
-    this.set({ panel: null, busy: true, message: null, spin: { section: null } });
+    const { game } = stake;
+    const { betMemory } = this;
+    betMemory.kind = stake.kind;
+    if (stake.kind === "points") betMemory.points = stake.points;
+    if (stake.choice) betMemory.choice = stake.choice;
+    this.dismissPrize();
+    this.set({ panel: null, busy: true, message: null, spin: { game, section: null } });
     try {
       const { state, ...result } = await insist(() => act("bet", input));
-      this.set({ spin: { section: result.section } });
-      this.sounds.playWheel(SPIN_SECONDS, WHEEL_TURNS * WHEEL.length + result.section, WHEEL_SLOWDOWN);
-      await wait(SPIN_SECONDS * 1000 + 300);
-      this.sounds.playResult(result.payout > 0);
+      this.set({ spin: { game, section: result.section } });
+      const seconds = SPIN_SECONDS[game];
+      if (game === "slots") this.sounds.playReels(seconds);
+      else this.sounds.playWheel(seconds, WHEEL_TURNS * WHEEL.length + result.section, WHEEL_SLOWDOWN);
+      await wait(seconds * 1000 + 300);
+      this.sounds.effect(result.payout === 0 ? "lose" : result.multiplier >= 10 ? "jackpot" : "win");
       this.set({ game: state });
+      if (result.payout > 0) this.celebrate({ ...result, speciesId: fish ? fish.speciesId : undefined });
       this.say(describeBet(result, fish ? findSpecies(fish.speciesId)!.name.toLowerCase() : ""), result.payout === 0);
     } catch (error) {
       this.fail(error);
     } finally {
       this.set({ busy: false, spin: null });
     }
+  }
+
+  private celebrate(prize: Prize) {
+    this.set({ prize });
+    this.prizeTimer = window.setTimeout(() => this.set({ prize: null }), PRIZE_MS);
+  }
+
+  dismissPrize() {
+    window.clearTimeout(this.prizeTimer);
+    if (this.view.prize) this.set({ prize: null });
+  }
+
+  // --- El Lobo ----------------------------------------------------------------
+
+  private moveLobo(delta: number) {
+    const { lobo, sounds } = this;
+    const now = Date.now();
+    const event = lobo.update(delta, now);
+    if (event === "howl") sounds.howl({ x: lobo.x, y: 1, z: lobo.z });
+    else if (event === "lock") {
+      sounds.lockRadio();
+      this.say("El Lobo se adueñó de la radio por diez minutos.");
+    } else if (event === "unlock") {
+      sounds.unlockRadio();
+      this.say("El Lobo soltó la radio y vuelve a la pista.");
+    }
+    sounds.setLock(lobo.lockLeft(now));
   }
 
   // --- The action button: hold to charge and to reel, press to strike ---------
@@ -429,6 +550,7 @@ export class FishingSession {
   }
 
   private escape(text: string) {
+    this.sounds.effect("lost");
     this.casts++;
     this.fight = null;
     this.set({ phase: "ready" });
@@ -447,6 +569,7 @@ export class FishingSession {
       this.casts++;
       this.set({ game: state, phase: fish ? "caught" : "ready", caught: fish });
       if (!fish && result !== "landed") {
+        this.sounds.effect(result === "snapped" ? "snap" : "lost");
         const ending = result === "snapped" && tooStrong ? this.explainBreak(tooStrong) : ENDINGS[result];
         this.say(lostLure ? `${ending} Perdiste el señuelo.` : ending, true);
       }
@@ -476,8 +599,14 @@ export class FishingSession {
   /** Advances the game. Called on every frame. */
   update(delta: number) {
     this.phaseTime += delta;
+    this.moveLobo(delta);
     this.lookAround();
     const { phase } = this.view;
+    this.reelClick -= delta;
+    if (this.reeling && !this.view.panel && (phase === "retrieving" || phase === "fighting") && this.reelClick <= 0) {
+      this.sounds.effect("reel");
+      this.reelClick = REEL_CLICK;
+    }
 
     if (phase === "charging") {
       this.chargeTime += delta;
@@ -573,6 +702,7 @@ export class FishingSession {
   sell(ids?: number[]) {
     return this.change(async () => {
       const { earned, state } = await act("sell", { ids });
+      this.sounds.effect("coins");
       this.say(`Vendido: +${earned} Wasabi Coins y +${earned} puntos.`);
       return { state };
     });
@@ -580,7 +710,11 @@ export class FishingSession {
 
   buyBait(baitId: string) {
     const bait = findBait(baitId)!;
-    return this.change(() => act("buy-bait", { baitId }), `Compraste ${bait.pack} de ${bait.name.toLowerCase()}.`);
+    return this.change(async () => {
+      const bought = await act("buy-bait", { baitId });
+      this.sounds.effect("coins");
+      return bought;
+    }, `Compraste ${bait.pack} de ${bait.name.toLowerCase()}.`);
   }
 
   buyGear(slot: Slot, id: string) {
@@ -588,6 +722,7 @@ export class FishingSession {
     return this.change(async () => {
       const { isEquipped, state } = await act("buy-gear", { slot, id });
       const { name } = findGear(slot, id)!;
+      this.sounds.effect("coins");
       this.say(isEquipped ? `Compraste ${name} y ya está en uso.` : `Compraste ${name}. Está en la mochila: no va con tu equipo de ahora.`);
       return { state };
     });
@@ -595,6 +730,7 @@ export class FishingSession {
 
   equipGear(slot: Slot, id: string) {
     if (!this.takeLineOut()) return;
+    this.sounds.effect("click");
     return this.change(() => act("equip-gear", { slot, id }), `${SLOT_NAMES[slot].one} en uso: ${findGear(slot, id)!.name}.`);
   }
 
@@ -605,6 +741,7 @@ export class FishingSession {
       Boolean(isLure) === this.isLure ? `Carnada: ${name}.`
       : isLure ? `Sacaste la boya. Ahora: ${name}.`
       : `Pusiste la boya. Carnada: ${name}.`;
+    this.sounds.effect("click");
     return this.change(() => act("equip-bait", { baitId }), done);
   }
 
@@ -625,6 +762,7 @@ export class FishingSession {
 
   dispose() {
     window.clearTimeout(this.messageTimer);
+    window.clearTimeout(this.prizeTimer);
     this.casts++;
     this.sounds.dispose();
   }

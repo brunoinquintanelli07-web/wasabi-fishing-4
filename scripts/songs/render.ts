@@ -2,7 +2,9 @@
  * Records the songs of composer.ts to public/musica. Run it only after changing
  * one. It needs ffmpeg, Chrome and `npm install --no-save playwright-core`:
  *
- *   node scripts/songs/render.ts
+ *   node scripts/songs/render.ts [id...]
+ *
+ * With ids, only those songs are recorded again.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
@@ -15,7 +17,9 @@ const code = stripTypeScriptTypes(readFileSync(new URL("composer.ts", import.met
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage();
 const url = `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
-const ids: string[] = await page.evaluate(`import("${url}").then(({ SONGS }) => SONGS.map(({ id }) => id))`);
+const all: string[] = await page.evaluate(`import("${url}").then(({ SONGS }) => SONGS.map(({ id }) => id))`);
+const asked = process.argv.slice(2);
+const ids = asked.length ? all.filter((id) => asked.includes(id)) : all;
 for (const id of ids) {
   const samples: string = await page.evaluate(`import("${url}").then(async ({ SONGS, renderSong }) => {
     const bytes = new Uint8Array((await renderSong(SONGS.find((song) => song.id === "${id}"))).buffer);

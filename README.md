@@ -43,7 +43,7 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | Mochila: equipo y peces | E | Mochila |
 | Elegir qué parte del equipo cambiar, con la mochila abierta | 1 a 7 | Tocar la parte |
 | Mapa | M | Mapa |
-| Usar una tienda, el casino, la radio o la pista | F | Botón que aparece al acercarse |
+| Usar una tienda, el casino, la radio o la pista, y hablarle a El Lobo | F | Botón que aparece al acercarse |
 | Canciones, junto a la radio | R | Canciones |
 | Silenciar | N | Parlante |
 | Ranking e historial | P | Ranking |
