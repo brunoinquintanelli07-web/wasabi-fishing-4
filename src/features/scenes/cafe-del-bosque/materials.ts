@@ -1,6 +1,7 @@
 import {
+  Color,
   DoubleSide,
-  MeshLambertMaterial,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type IUniform,
   type Texture,
@@ -11,6 +12,7 @@ import {
   createLeafTexture,
   createWoodTexture,
 } from "@/components/three/textures";
+import { SKY_GLOW, SKYLIGHT, SUN, SUNLIGHT } from "./sun";
 
 /** Darkens and greens whatever touches the water, as in the photos. */
 function addWaterline(material: MeshStandardMaterial) {
@@ -36,8 +38,17 @@ function addWaterline(material: MeshStandardMaterial) {
   return material;
 }
 
-function foliage(map: Texture, time: IUniform<number>, sway: number) {
-  const material = new MeshLambertMaterial({
+const lit = ({ intensity }: { intensity: number }, color: string) => ({
+  value: new Color(color).multiplyScalar(intensity / Math.PI),
+});
+
+/**
+ * A card of leaves has one normal, the one of the crown, whichever side is
+ * seen. So its light is worked out at the corners and not at every pixel: the
+ * image is the same and the forest, which covers itself many times, costs less.
+ */
+function foliage(map: Texture, time: IUniform<number>, environment: Texture, sway: number) {
+  const material = new MeshBasicMaterial({
     map,
     vertexColors: true,
     side: DoubleSide,
@@ -46,9 +57,39 @@ function foliage(map: Texture, time: IUniform<number>, sway: number) {
     alphaToCoverage: true,
   });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.time = time;
+    Object.assign(shader.uniforms, {
+      time,
+      sun: { value: SUN },
+      sunlight: lit(SUNLIGHT, SUNLIGHT.color),
+      skylight: lit(SKYLIGHT, SKYLIGHT.sky),
+      groundlight: lit(SKYLIGHT, SKYLIGHT.ground),
+      environment: { value: environment },
+    });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float time;")
+      .replace(
+        "#include <common>",
+        /* glsl */ `#include <common>
+        uniform float time;
+        uniform vec3 sun;
+        uniform vec3 sunlight;
+        uniform vec3 skylight;
+        uniform vec3 groundlight;
+        uniform samplerCube environment;`,
+      )
+      .replace(
+        "#include <color_vertex>",
+        /* glsl */ `#include <color_vertex>
+        vec3 facing = normal;
+        #ifdef USE_INSTANCING
+          mat3 turn = mat3(instanceMatrix);
+          facing = turn * (facing / vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2])));
+        #endif
+        facing = normalize(mat3(modelMatrix) * facing);
+        // The last level of the environment is the light that arrives from each side.
+        vColor.rgb *= max(0.0, dot(facing, sun)) * sunlight
+          + mix(groundlight, skylight, facing.y * 0.5 + 0.5)
+          + textureLod(environment, facing, 16.0).rgb * ${SKY_GLOW.toFixed(2)};`,
+      )
       .replace(
         "#include <begin_vertex>",
         /* glsl */ `#include <begin_vertex>
@@ -61,16 +102,11 @@ function foliage(map: Texture, time: IUniform<number>, sway: number) {
         transformed.x += sin(time * 1.1 + phase) * ${sway.toFixed(3)} * position.y;
         transformed.z += cos(time * 0.8 + phase * 1.3) * ${sway.toFixed(3)} * position.y;`,
       );
-    // Leaf cards carry the normals of the crown, whichever side is visible.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_begin>",
-      "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;",
-    );
   };
   return material;
 }
 
-export function createMaterials(time: IUniform<number>) {
+export function createMaterials(time: IUniform<number>, environment: Texture) {
   const wood = createWoodTexture();
   const concrete = createConcreteTexture();
 
@@ -110,8 +146,8 @@ export function createMaterials(time: IUniform<number>) {
       vertexColors: true,
       roughness: 1,
     }),
-    leaves: foliage(createLeafTexture(), time, 0.004),
-    grass: foliage(createGrassTexture(), time, 0.045),
+    leaves: foliage(createLeafTexture(), time, environment, 0.004),
+    grass: foliage(createGrassTexture(), time, environment, 0.045),
   };
   return materials;
 }

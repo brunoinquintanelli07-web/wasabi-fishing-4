@@ -1,71 +1,76 @@
-import Image from "next/image";
 import { useState } from "react";
-import { findBait, pictureOf } from "../catalog";
-import { assemble, partOf, SLOT_NAMES, type Slot } from "../gear";
-import styles from "./Backpack.module.css";
-import { SETUP_STATS } from "./gearStats";
-import { FishList, Frame, Stats, Tabs, type ItemsProps } from "./items";
-import { SHELVES, ShelfItems } from "./Shop";
+import { formatCoins, formatWeight } from "@/features/scoreboard/format";
+import { findSpecies, illustrationOf } from "../catalog";
+import type { StoredFish } from "../types";
+import { Bench } from "./Bench";
+import styles from "./Bench.module.css";
+import { Tabs, type ItemsProps } from "./items";
+import { Catchable, labelsOf, Rack, Stats, Tile, useRack } from "./Rack";
 
-type Pocket = "fish" | keyof typeof SHELVES;
+type Pocket = "gear" | "fish";
 
-/** What the player carries, with the equipment in use always in sight. */
-export function Backpack(props: ItemsProps) {
-  const { game } = props.view;
-  const [pocket, setPocket] = useState<Pocket>("fish");
-  const count = game.fish.length;
-  const tabs = { fish: count > 0 ? `Peces (${count})` : "Peces", ...SHELVES };
+/** What the player carries: the equipment, to change it, and the fish, to look at them. */
+export function Backpack({ view, session }: ItemsProps) {
+  const { fish } = view.game;
+  const [pocket, setPocket] = useState<Pocket>("gear");
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const rack = useRack(view);
+  const isFish = pocket === "fish";
+  const picked = fish.find(({ id }) => id === pickedId) ?? fish[0];
+  const total = fish.reduce((sum, { value }) => sum + value, 0);
+  const tabs = { gear: "Equipo", fish: fish.length > 0 ? `Peces (${fish.length})` : "Peces" };
   return (
-    <Frame title="Mochila" view={props.view}>
-      <div className={styles.layout}>
-        <Rigged {...props} pocket={pocket} onPocket={setPocket} />
-        <div>
-          <Tabs tabs={tabs} tab={pocket} onTab={setPocket} />
-          {pocket === "fish" ? <FishList {...props} /> : <ShelfItems key={pocket} {...props} shelf={pocket} mode="equip" />}
-        </div>
-      </div>
-    </Frame>
+    <Bench
+      title="Mochila"
+      view={view}
+      session={session}
+      tabs={<Tabs tabs={tabs} tab={pocket} onTab={setPocket} />}
+      exhibit={{ ...rack, focus: isFish ? null : rack.focus, fish: isFish ? (picked ?? null) : null }}
+      labels={isFish ? [] : labelsOf(rack, view)}
+      onPiece={rack.look}
+      strip={
+        !isFish ? <Catchable rack={rack} />
+        : fish.length > 0 ? <p>Todo junto vale <b>{formatCoins(total)}</b>. Se vende en la pescadería del café.</p>
+        : null
+      }
+    >
+      {!isFish ? <Rack view={view} session={session} rack={rack} />
+        : picked ? <Creel fish={fish} picked={picked} onPick={setPickedId} />
+        : <p className={styles.empty}>Todavía no hay peces. Lo que saques aparece acá.</p>}
+    </Bench>
   );
 }
 
-/** The parts in the order in which they are tied, and what they add up to. */
-function Rigged({ view, pocket, onPocket }: ItemsProps & { pocket: Pocket; onPocket: (pocket: Pocket) => void }) {
-  const { tackle, baitId, baits } = view.game;
-  const bait = findBait(baitId)!;
-  const slots: Slot[] = bait.isLure ? ["rod", "reel", "line"] : ["rod", "reel", "line", "float", "hook"];
-  const [rod, line] = [partOf(tackle, "rod"), partOf(tackle, "line")];
-  const pieces: { pocket: Pocket; label: string; id: string; name: string }[] = [
-    ...slots.map((slot) => ({ pocket: slot, label: SLOT_NAMES[slot].one, ...partOf(tackle, slot) })),
-    {
-      pocket: bait.isLure ? "lures" : "baits",
-      label: bait.isLure ? "Señuelo" : "Carnada",
-      id: bait.id,
-      name: bait.unlimited ? bait.name : `${bait.name} × ${baits[baitId] ?? 0}`,
-    },
-  ];
+function Creel({ fish, picked, onPick }: { fish: StoredFish[]; picked: StoredFish; onPick: (id: number) => void }) {
+  const species = findSpecies(picked.speciesId)!;
+  const [, most] = species.weight;
+  const size = { name: "Tamaño", read: ({ grams }: StoredFish) => Math.round((grams / most) * 100), unit: " %", most: 100 };
   return (
-    <section aria-label="Equipo en uso" className={styles.rigged}>
-      <h3>{bait.isLure ? "Pescás con señuelo" : "Pescás con boya"}</h3>
-      <ol>
-        {pieces.map((piece) => (
-          <li key={piece.pocket}>
-            <button type="button" aria-pressed={pocket === piece.pocket} onClick={() => onPocket(piece.pocket)}>
-              <Image src={pictureOf(piece.id)} alt="" width={96} height={56} />
-              <span>
-                {piece.label}
-                <b>{piece.name}</b>
-              </span>
-            </button>
-          </li>
+    <>
+      <ul aria-label="Peces" className={styles.tiles}>
+        {fish.map(({ id, speciesId, grams, value }) => (
+          <Tile
+            key={id}
+            id={String(id)}
+            name={findSpecies(speciesId)!.name}
+            picture={illustrationOf(speciesId)}
+            badge={formatWeight(grams)}
+            note={`Vale ${value}`}
+            isPicked={id === picked.id}
+            onPick={(next) => onPick(Number(next))}
+          />
         ))}
-      </ol>
-      <Stats stats={SETUP_STATS} part={assemble(tackle, bait)} />
-      <p>
-        {rod.strength === line.strength
-          ? "Caña y tanza aguantan lo mismo."
-          : `Lo primero que cede es ${rod.strength < line.strength ? "la caña" : "la tanza"}.`}
-        {bait.isLure ? " El señuelo va sin boya ni anzuelo: trae los suyos." : ""}
-      </p>
-    </section>
+      </ul>
+      <section aria-label={species.name} className={styles.detail}>
+        <h3>{species.name}</h3>
+        <p>
+          <i>{species.scientificName}</i>, {species.rarity}
+        </p>
+        <p>
+          Pesa <b>{formatWeight(picked.grams)}</b> y vale <b>{formatCoins(picked.value)}</b>. Los más grandes llegan a {formatWeight(most)}.
+        </p>
+        <Stats stats={[size]} part={picked} />
+      </section>
+    </>
   );
 }

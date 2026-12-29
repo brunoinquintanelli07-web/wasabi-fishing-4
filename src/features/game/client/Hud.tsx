@@ -20,7 +20,7 @@ const metres = new Intl.NumberFormat("es-UY", {
 const HINTS: Partial<Record<Phase, [mouse: string, touch: string]>> = {
   ready: ["Mantené el clic para cargar el lanzamiento", "Mantené Lanzar para cargar"],
   charging: ["Soltá para lanzar", "Soltá para lanzar"],
-  waiting: ["Esperá a que se hunda la boya", "Esperá a que se hunda la boya"],
+  waiting: ["Esperá a que se hunda la boya. Podés caminar", "Esperá a que se hunda la boya. Podés caminar"],
   retrieving: ["Mantené el clic para traer el señuelo", "Mantené Traer para mover el señuelo"],
   bite: ["¡Picó! Hacé clic", "¡Picó! Tocá Clavar"],
   fighting: ["Mantené el clic para recoger. Soltá si llega al rojo", "Mantené Recoger. Soltá si llega al rojo"],
@@ -99,7 +99,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
         {phase === "charging" && <PowerBar session={session} />}
         {phase === "retrieving" && <LureMeter session={session} />}
         {phase === "fighting" && <TensionBar session={session} />}
-        {view.near && phase === "ready" && !panel && !view.spin && (
+        {view.near && (phase === "ready" || phase === "waiting") && !panel && !view.spin && (
           <Prompt near={view.near} session={session} isDancing={view.isDancing} onUse={onUse} onSongs={() => onToggle("radio")} />
         )}
         {hint && !message && !panel && (
@@ -116,7 +116,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
         <p className={styles.start}>
           <strong>Hacé clic para jugar</strong>
           <span>WASD para caminar, el mouse para mirar y el clic para pescar</span>
-          <span>F para usar lo que tengas cerca. La tienda está dentro del café</span>
+          <span>F para usar lo que tengas cerca. Con E abrís la mochila y cambiás tu equipo</span>
           <span>Sin mouse: flechas para mirar y Espacio para pescar</span>
         </p>
       )}

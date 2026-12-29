@@ -40,7 +40,8 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | Mirar | Mouse o flechas | Arrastrar |
 | Lanzar, clavar y recoger | Clic o Espacio | Botón de acción |
 | Cambiar carnada | Q | Tocar el equipo |
-| Mochila | E | Mochila |
+| Mochila: equipo y peces | E | Mochila |
+| Elegir qué parte del equipo cambiar, con la mochila abierta | 1 a 7 | Tocar la parte |
 | Mapa | M | Mapa |
 | Usar una tienda, el casino, la radio o la pista | F | Botón que aparece al acercarse |
 | Canciones, junto a la radio | R | Canciones |

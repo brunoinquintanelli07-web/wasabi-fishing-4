@@ -46,11 +46,43 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Mochila por categorías, comparación y configuración activa
 - [x] Casino: apostar peces o puntos en la rueda, con sorteo en el servidor
 
+### Etapa 3: mochila nueva y peces grandes
+
+- [ ] Caminar por el muelle con la línea en el agua
+- [ ] Mochila y tienda con el equipo armado en 3D: probar antes de comprar
+- [ ] Cambiar y comprar tanza, anzuelo, boya y carnada desde la mochila
+- [ ] Carpa y manguruyú, que piden mejor tanza, anzuelo y caña
+- [ ] Hojas del bosque más livianas para la placa de video, con la misma imagen
+
+### Etapa 4: casino, sonidos y El Lobo
+
+Empieza al terminar la etapa 3.
+
+- [ ] Ruleta con rueda animada y distintas opciones de apuesta
+- [ ] Tragamonedas de tres rodillos con símbolos del juego
+- [ ] Apostar peces y puntos en los dos juegos, con resultados y premios decididos en el servidor
+- [ ] Celebración al ganar: confeti, luces, sonido y animación del premio
+- [ ] Efectos de sonido de la pesca, las tiendas, la mochila y el casino
+- [ ] El Lobo: personaje que baila en el centro de la pista del boliche
+- [ ] Evento con F: pose de lobo, aullido, carrera hasta la radio, canción en bucle y radio bloqueada diez minutos, y vuelta a la pista
+
 ## Después
 
 - [ ] Probar en teléfonos reales
 - [ ] Ajustar precios y dificultad con partidas reales
-- [ ] Sonidos de la pesca y del agua
 - [ ] Autorización para incluir en la radio canciones de otros autores
 - [ ] Fotos de Casa del Río de Wasabi y Casa de Lulú
 - [ ] Casa del Río de Wasabi y Casa de Lulú (pendientes a propósito)
+
+## Al final: sala secreta de Wasabi
+
+No empezar hasta que todo lo anterior de Café del Bosque esté terminado, probado y publicado.
+
+- [ ] Puerta secreta en una pared del boliche
+- [ ] Habitación oculta con muchas plantas de marihuana, iluminación ambiental y recorrido en primera persona, con el mismo estilo gráfico
+- [ ] NPC Wasabi: adulto joven, alto, delgado y de piel verde, dentro de la sala
+- [ ] Con F ofrece un frasquito misterioso sin etiquetas, que se puede aceptar o rechazar
+- [ ] Al aceptarlo: mareo, distorsión y cambio de colores durante exactamente 10 segundos; después la visión vuelve de a poco a la normalidad
+- [ ] Recoger flores de las plantas
+- [ ] Animación ficticia de fumar con efectos visuales temporales, sin instrucciones de consumo real
+- [ ] Validar animaciones, colisiones, interacciones y rendimiento antes de publicar

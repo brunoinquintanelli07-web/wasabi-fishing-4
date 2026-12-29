@@ -17,6 +17,7 @@ import {
   PointsMaterial,
   RingGeometry,
   SphereGeometry,
+  SplineCurve,
   TorusGeometry,
   Vector2,
   Vector3,
@@ -25,7 +26,9 @@ import {
 type Profile = [radius: number, y: number][];
 
 function lathe(profile: Profile, material: MeshStandardMaterial) {
-  return new Mesh(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 20), material);
+  const curve = new SplineCurve(profile.map(([x, y]) => new Vector2(x, y)));
+  const outline = curve.getPoints(profile.length * 4).map(({ x, y }) => new Vector2(Math.max(0, x), y));
+  return new Mesh(new LatheGeometry(outline, 36), material);
 }
 
 /** From the bottom up: colour, shape and light of each piece. The waterline is at zero. */
@@ -50,6 +53,13 @@ const FLOATS: Record<string, { color: string; profile: Profile; glow?: boolean }
     { color: "#1f2f2a", profile: [[0, -0.055], [0.008, -0.052], [0.023, -0.03], [0.03, -0.004]] },
     { color: "#c6f03a", glow: true, profile: [[0.03, -0.004], [0.031, 0.012], [0.024, 0.034], [0.009, 0.046]] },
     { color: "#c6f03a", glow: true, profile: [[0.005, 0.046], [0.005, 0.12], [0, 0.122]] },
+  ],
+  sonora: [
+    { color: "#43298a", profile: [[0, -0.062], [0.012, -0.06], [0.026, -0.04], [0.031, -0.008]] },
+    { color: "#ffcf4a", profile: [[0.031, -0.008], [0.033, 0], [0.031, 0.008]] },
+    { color: "#7b4fd0", profile: [[0.031, 0.008], [0.027, 0.032], [0.014, 0.05], [0.005, 0.054]] },
+    { color: "#ffcf4a", profile: [[0.0045, 0.054], [0.004, 0.11], [0.0035, 0.112]] },
+    { color: "#ff6b4a", profile: [[0, 0.106], [0.0075, 0.112], [0.0075, 0.12], [0, 0.126]] },
   ],
 };
 

@@ -32,6 +32,8 @@
 - Cada escenario tiene su carpeta en `src/features/scenes/<id>/` y se carga bajo demanda desde `SceneView`.
 - Todo se genera por código: no hay modelos ni imágenes que descargar. `layout.ts` reúne las medidas, en metros, y la cámara.
 - El agua (`PondWater`) redibuja el reflejo cada dos cuadros si la cámara se mueve y cada tres si no. Las sombras se calculan una vez, porque los objetos no se mueven. Si algo que proyecta sombra empieza a moverse, hay que cambiarlo en `world.ts`.
+- Las hojas y el pasto calculan la luz en los vértices (`foliage` en `materials.ts`): cada tarjeta tiene una sola normal, así que se ve igual y cuesta mucho menos. Sol, cielo y brillo del cielo se leen de `sun.ts`.
+- El canvas queda algo transparente en el borde de las hojas. `Game` le pone fondo negro cuando la escena está lista, para que no asome la foto del lugar.
 - `Vegetation` deja afuera las plantas que no ven ni la cámara ni el reflejo del agua, y ordena el resto de cerca a lejos. El primer cuadro las dibuja todas, porque de él salen las sombras.
 - El orden de dibujo (`renderOrder`) pone después lo más caro: troncos, hojas, interior, agua y cielo. Así la placa de video saltea los píxeles que ya están tapados.
 - `layout.ts` no importa Three.js: el servidor lo usa para comprobar desde dónde y hacia dónde se lanza.
@@ -62,7 +64,8 @@
 
 - `src/features/game/catalog.ts` reúne especies, carnadas y señuelos con sus números de balance.
 - `gear.ts` reúne cañas, reeles, tanzas, anzuelos y boyas:
-  - `assemble` convierte las piezas en un solo conjunto de números. La resistencia es la de la pieza más débil entre caña y tanza.
+  - `assemble` convierte las piezas en un solo conjunto de números. La resistencia es la de la pieza más débil entre caña, tanza y anzuelo (con señuelo, sin anzuelo).
+  - La interfaz la muestra en kilos: `kilosHeld` y `heaviestCatch` (`fight.ts`) salen de la misma fórmula que la pelea. `COMFORTABLE` está calibrado con peleas simuladas y las pruebas lo comprueban.
   - Un reel va en cañas de su clase o más pesadas, y una tanza en reeles de su clase o más pesados. `equip` rechaza la pieza que no va. Si la nueva es más liviana, cambia las otras por la mejor que tenga el jugador.
   - Con señuelo no cuentan ni la boya ni el anzuelo.
 - `casts.tackle` guarda los números del equipo al lanzar. La pelea usa esos aunque el jugador cambie de equipo.
@@ -71,11 +74,21 @@
 - `fight.ts` simula la pelea con pasos fijos y una semilla. El navegador la juega y envía solo en qué pasos recogió; el servidor la repite y decide. Por eso ahí solo se usan `+ - * /`.
 - `service.ts` valida cada acción de `POST /api/game/<acción>` y aplica el resultado con una función de Postgres, en una sola transacción.
 - `client/session.ts` lleva el estado de la pesca; `client/Rig.ts` lo muestra con brazos, caña, línea y pez.
+- Con la línea en el agua se puede caminar por el muelle, más despacio (`PACE`, `canWalkTo`). La distancia de la pelea no cambia: el servidor la repite con lo que se recogió, así que caminar hacia el pez no lo acerca.
 - Hay dos formas de pescar, según la carnada:
   - **Con boya:** se espera el pique y se clava. El servidor sortea cuándo pica.
   - **Con señuelo** (`isLure`): no hay boya. Se trae recogiendo y el pez ataca en movimiento. El servidor sortea en qué metro del recorrido, o si no ataca nada. `retrieveLength` mide el recorrido igual en el servidor y en el navegador.
 - El señuelo no se gasta. La base lo descuenta al clavar y lo devuelve al terminar, salvo que se corte la línea. Abandonar la pelea también lo pierde.
 - Cada lanzamiento con boya gasta una carnada. La miga de pan es ilimitada, así nadie queda sin poder pescar.
+
+## Mochila y tienda
+
+- `Backpack.tsx` y `Shop.tsx` comparten `Bench` (pantalla completa) y `Rack` (piezas en casilleros, detalle y lo que se puede sacar).
+- Desde la mochila se compran tanzas, anzuelos, boyas y carnadas. Cañas, reeles y señuelos se compran en la tienda, y los peces se venden en la pescadería.
+- `client/Showcase.ts` es la vitrina 3D: escena, luces y cámara propias. `Stage` la dibuja en lugar del mundo mientras `session.exhibit` existe. Al abrirse dibuja el mundo una vez, guarda esa imagen como fondo y deja de dibujarlo.
+- React le dice qué mostrar con `session.present` y `session.adjust`; ella le devuelve dónde quedó cada pieza, en píxeles, para los nombres.
+- Lo que se elige se prueba en el modelo antes de comprarlo.
+- `rigging.ts` arma anzuelos y carnadas en 3D. Para una pieza nueva: agregar su forma ahí (anzuelo o carnada), en `FLOATS` (boya) o en `LURES` (señuelo).
 
 ## Casino
 

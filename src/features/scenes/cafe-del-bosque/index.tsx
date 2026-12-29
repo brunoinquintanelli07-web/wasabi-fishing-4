@@ -18,6 +18,7 @@ import {
   spotAt,
   VENUES,
 } from "./layout";
+import { SKY_GLOW } from "./sun";
 import { createWorld } from "./world";
 
 const DEFINITION: SceneDefinition = {
@@ -50,7 +51,7 @@ const DEFINITION: SceneDefinition = {
   },
   fog: { color: "#8f9c78", near: 30, far: 130 },
   // The forest around the pond hides part of the sky.
-  environmentIntensity: 0.5,
+  environmentIntensity: SKY_GLOW,
 };
 
 export default function CafeDelBosque(props: GameProps) {

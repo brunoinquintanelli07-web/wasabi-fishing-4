@@ -45,15 +45,15 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
     };
   }, [session]);
 
-  const toggle = (panel: PanelId) => controls.current?.toggle(() => session.openPanel(panel));
+  const toggle = (panel: PanelId) => session.openPanel(panel);
   const close = () => toggle(null);
+  const isBench = view.panel === "backpack" || view.panel === "tackle";
   // The panel closes at once, to watch the wheel.
-  const bet = (stake: Stake) => controls.current?.toggle(() => void session.bet(stake));
-  const use = () => controls.current?.toggle(() => session.use());
+  const bet = (stake: Stake) => void session.bet(stake);
 
   return (
     <div className={styles.game}>
-      <div ref={surface} className={styles.surface}>
+      <div ref={surface} className={styles.surface} data-ready={isReady || undefined}>
         <Canvas
           camera={{ fov: 58, near: 0.05, far: 400 }}
           dpr={[1, maxDpr]}
@@ -65,10 +65,11 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
         </Canvas>
       </div>
       {isReady ? (
-        <>
-          <Hud view={view} session={session} surface={surface} onToggle={toggle} onUse={use} />
+        // Hidden instead of removed, so it remembers that the player has already started.
+        <div hidden={isBench}>
+          <Hud view={view} session={session} surface={surface} onToggle={toggle} onUse={() => session.use()} />
           <TouchControls phase={view.phase} isIndoors={view.isIndoors} session={session} controls={controls} />
-        </>
+        </div>
       ) : (
         <Loading />
       )}
@@ -78,12 +79,12 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
         </Panel>
       )}
       {view.panel === "map" && (
-        <Panel label="Mapa" onClose={close} isWide>
+        <Panel label="Mapa" onClose={close} size="wide">
           <MapPanel session={session} chart={definition.chart} />
         </Panel>
       )}
       {view.panel === "backpack" && (
-        <Panel label="Mochila" onClose={close} isWide>
+        <Panel label="Mochila" onClose={close} size="full">
           <Backpack view={view} session={session} />
         </Panel>
       )}
@@ -93,7 +94,7 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
         </Panel>
       )}
       {view.panel === "tackle" && (
-        <Panel label="Tienda de pesca" onClose={close} isWide>
+        <Panel label="Tienda de pesca" onClose={close} size="full">
           <TackleShop view={view} session={session} />
         </Panel>
       )}

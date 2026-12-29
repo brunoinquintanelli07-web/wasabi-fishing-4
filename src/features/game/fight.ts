@@ -82,6 +82,26 @@ export function startFight(setup: FightSetup): Fight {
   };
 }
 
+/** A pull this many times over the strength of the gear is still won by an average player. */
+const COMFORTABLE = 1.6;
+
+/** Grams of the heaviest fish that a player should land with some strength. */
+export function heaviestCatch(strength: number, difficulty: number): number {
+  let [light, heavy] = [0, 1_000_000];
+  while (heavy - light > 1) {
+    const middle = (light + heavy) / 2;
+    if (fishPull(middle, difficulty) > strength * COMFORTABLE) heavy = middle;
+    else light = middle;
+  }
+  return light;
+}
+
+/** What a part holds, in kilograms of a fish that fights as most do. */
+export function kilosHeld(strength: number): number {
+  const kilos = heaviestCatch(strength, 0.5) / 1000;
+  return kilos < 10 ? Math.round(kilos) : Math.round(kilos / 5) * 5;
+}
+
 /** Whether the line gives in even when the player never reels. */
 export function isTooStrong({ grams, difficulty, gear }: FightSetup): boolean {
   return fishPull(grams, difficulty) * DRAG * 0.85 > gear.strength;

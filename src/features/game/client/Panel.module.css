@@ -21,8 +21,19 @@
   animation: slide-in 380ms var(--glide) both;
 }
 
-.panel[data-wide] {
+.panel[data-size="wide"] {
   width: min(62rem, 100% - 2 * var(--edge));
+}
+
+.panel[data-size="full"] {
+  inset: 0;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border-radius: 0;
+  animation: none;
 }
 
 .panel:focus {
@@ -38,6 +49,13 @@
   margin: -0.375rem -0.5rem 0 0.75rem;
   padding-inline: 1.125rem;
   font-size: 1rem;
+}
+
+.panel[data-size="full"] .close {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  margin: 0;
 }
 
 @keyframes slide-in {

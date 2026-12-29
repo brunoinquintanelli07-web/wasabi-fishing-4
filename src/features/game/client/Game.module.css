@@ -18,3 +18,11 @@
 .surface {
   touch-action: none;
 }
+
+/*
+ * Leaves have soft edges and leave the canvas slightly see-through there. Black
+ * adds nothing, so the photo of the place no longer shows between the trees.
+ */
+.surface[data-ready] {
+  background: #000;
+}

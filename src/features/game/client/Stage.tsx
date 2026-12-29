@@ -7,6 +7,7 @@ import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
 import { PLAYER_LAYER, Rig } from "./Rig";
+import { Showcase } from "./Showcase";
 import { SPIN_SECONDS, type FishingSession, type Place } from "./session";
 
 export interface World {
@@ -95,30 +96,32 @@ class Walker {
   /** Returns the walking speed. */
   update(delta: number, camera: Camera, controls: Controls, session: FishingSession) {
     controls.update(delta);
-    const isStill = session.isAnchored || session.getView().panel !== null || session.stage !== null;
+    const isStill = session.getView().panel !== null || session.stage !== null;
     const move = isStill ? { x: 0, y: 0 } : controls.move();
     if (move.x || move.y) session.stopDancing();
     if (session.stage) this.watch(session.stage, delta, controls);
     const sin = Math.sin(controls.yaw);
     const cos = Math.cos(controls.yaw);
-    const goalX = (move.x * cos - move.y * sin) * WALK_SPEED;
-    const goalZ = (-move.x * sin - move.y * cos) * WALK_SPEED;
+    const pace = WALK_SPEED * session.pace;
+    const goalX = (move.x * cos - move.y * sin) * pace;
+    const goalZ = (-move.x * sin - move.y * cos) * pace;
     this.speed.x = MathUtils.damp(this.speed.x, goalX, 11, delta);
     this.speed.z = MathUtils.damp(this.speed.z, goalZ, 11, delta);
 
     // One axis at a time, so walking against an edge slides along it.
     const { position, scene } = this;
+    const canStand = (x: number, z: number) => scene.canStand(x, z) && session.canWalkTo(x, z);
     const x = position.x + this.speed.x * delta;
-    if (scene.canStand(x, position.z)) position.x = x;
+    if (canStand(x, position.z)) position.x = x;
     else this.speed.x = 0;
     const z = position.z + this.speed.z * delta;
-    if (scene.canStand(position.x, z)) position.z = z;
+    if (canStand(position.x, z)) position.z = z;
     else this.speed.z = 0;
 
-    const pace = Math.hypot(this.speed.x, this.speed.z);
-    this.steps += pace * delta * 5.4;
+    const speed = Math.hypot(this.speed.x, this.speed.z);
+    this.steps += speed * delta * 5.4;
     this.height = MathUtils.damp(this.height, scene.floorHeight(position.x, position.z), 12, delta);
-    const bob = Math.abs(Math.sin(this.steps)) * 0.028 * Math.min(1, pace / WALK_SPEED);
+    const bob = Math.abs(Math.sin(this.steps)) * 0.028 * Math.min(1, speed / WALK_SPEED);
     // Dancing moves the head with the beat.
     this.groove = MathUtils.damp(this.groove, session.getView().isDancing ? 1 : 0, 5, delta);
     const beat = session.sounds.music.beat * Math.PI;
@@ -131,7 +134,7 @@ class Walker {
     camera.rotation.set(controls.pitch, controls.yaw, -sway * 0.35, "YXZ");
     session.player.set(position.x, this.height, position.z);
     session.heading.set(-sin, 0, -cos);
-    return pace;
+    return speed;
   }
 }
 
@@ -155,16 +158,22 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
   );
   const walker = useMemo(() => new Walker(definition), [definition]);
   const rig = useMemo(() => new Rig(session, world.splash), [session, world]);
+  const showcase = useMemo(() => new Showcase(world.environment), [world]);
 
   useEffect(() => dress(scene, camera, definition), [scene, camera, definition]);
   useEffect(() => fit(camera, size.width / size.height), [camera, size]);
   useEffect(() => {
     let isCurrent = true;
-    world.prepare(scene, camera).catch(console.error).finally(() => isCurrent && onReady());
+    const start = () => {
+      if (!isCurrent) return;
+      onReady();
+      showcase.prepare(renderer).catch(console.error);
+    };
+    world.prepare(scene, camera).catch(console.error).finally(start);
     return () => {
       isCurrent = false;
     };
-  }, [world, scene, camera, onReady]);
+  }, [world, scene, camera, renderer, showcase, onReady]);
   useEffect(() => {
     if (controls.current) walker.faceSpawn(controls.current);
   }, [controls, walker]);
@@ -194,8 +203,18 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
     session.update(delta);
     rig.update(delta, camera, isStill ? 0 : speed);
     session.sounds.update(clock.elapsedTime, session.player, session.heading);
-    world.update(clock.elapsedTime, delta, camera);
+    if (!session.exhibit) world.update(clock.elapsedTime, delta, camera);
   });
+
+  // With a priority, this replaces the drawing of the canvas.
+  useFrame((_, delta) => {
+    if (session.exhibit) {
+      showcase.draw(renderer, scene, camera, session.exhibit, delta, isStill);
+    } else {
+      showcase.close();
+      renderer.render(scene, camera);
+    }
+  }, 1);
 
   return (
     <>

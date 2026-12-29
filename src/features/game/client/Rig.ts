@@ -5,6 +5,7 @@ import type { GameState } from "../types";
 import { createArms } from "./arms";
 import { createAimMark, createFloat, createLure, FishingLine, Spray } from "./effects";
 import { createFish, fishLength } from "./fishModel";
+import { createRigging } from "./rigging";
 import { createRod } from "./rod";
 import type { FishingSession, Phase } from "./session";
 
@@ -12,6 +13,8 @@ import type { FishingSession, Phase } from "./session";
 export const PLAYER_LAYER = 1;
 const FLIGHT_START = 0.16;
 const FLIGHT_END = 1;
+/** How closely a hooked fish follows the fight. */
+const FOLLOW = 7;
 
 const { damp, degToRad, clamp, lerp } = MathUtils;
 
@@ -65,8 +68,9 @@ export class Rig {
   private readonly launch = new Vector3();
   private readonly bendGoal = new Vector2();
   private readonly helper = new Vector3();
-  private angle = 0;
   private side = 1;
+  /** Metres that the fish of the scene is further away than that of the fight. */
+  private gap = 0;
   private crank = 0;
   private nextSplash = 0;
   private walked = 0;
@@ -150,7 +154,14 @@ export class Rig {
       this.rod.setReel(partOf(tackle, "reel"), line);
       this.line.setColor(line.color);
     }
-    if (tackle.float !== before?.tackle.float) this.swap(this.float, createFloat(tackle.float));
+    const isSameEnd = tackle.float === before?.tackle.float && tackle.hook === before.tackle.hook && baitId === before.baitId;
+    if (!isSameEnd && !this.session.isLure) {
+      const end = createFloat(tackle.float);
+      const rigging = createRigging(tackle.hook, baitId);
+      rigging.position.y = -0.1;
+      end.add(rigging);
+      this.swap(this.float, end);
+    }
     if (baitId !== before?.baitId && this.session.isLure) this.swap(this.lure, createLure(baitId));
   }
 
@@ -266,7 +277,6 @@ export class Rig {
       float.rotation.set(this.swing.z * 0.12, 0, -this.swing.x * 0.12);
       lure.rotation.set(-Math.PI / 2 + this.swing.z * 0.12, this.swing.x * 0.12, time * 0.5);
     } else if (phase === "casting") {
-      if (entered) this.angle = 0;
       const t = clamp((phaseTime - FLIGHT_START) / (FLIGHT_END - FLIGHT_START), 0, 1);
       if (t === 0) {
         this.launch.copy(this.tip);
@@ -343,19 +353,25 @@ export class Rig {
     const { session, end } = this;
     const fight = session.fight!;
     const { player, target } = session;
-    if (entered) this.angle = 0;
+    // The fight starts at the distance of the cast, wherever the player has walked since.
+    if (entered) this.gap = Math.hypot(end.x - player.x, end.z - player.z) - fight.distance;
+    this.gap *= Math.exp(-delta * 1.2);
+    const distance = Math.max(1, fight.distance + this.gap);
+    // From where the player is now to where the fish is now, so walking changes the angle.
+    const base = Math.atan2(end.x - player.x, end.z - player.z);
+    const home = Math.atan2(target.x - player.x, target.z - player.z);
+    const strayed = Math.atan2(Math.sin(base - home), Math.cos(base - home));
     // Runs sideways as well as away.
-    if (Math.abs(this.angle) > 0.75) this.side = -Math.sign(this.angle);
+    if (Math.abs(strayed) > 0.75) this.side = -Math.sign(strayed);
     else if (Math.random() < delta * 0.5) this.side *= -1;
     const pace = fight.running ? 1.5 * fight.effort : 0.25;
-    const angle = this.angle + (this.side * pace * delta) / Math.max(2, fight.distance);
+    // A little ahead of the fish, which follows this point.
+    const angle = base + (this.side * pace) / FOLLOW / Math.max(2, distance);
 
-    const base = Math.atan2(target.x - player.x, target.z - player.z);
-    const x = player.x + Math.sin(base + angle) * fight.distance;
-    const z = player.z + Math.cos(base + angle) * fight.distance;
+    const x = player.x + Math.sin(angle) * distance;
+    const z = player.z + Math.cos(angle) * distance;
     if (session.place.isFishable(x, z)) {
-      this.angle = angle;
-      const follow = 1 - Math.exp(-delta * 7);
+      const follow = 1 - Math.exp(-delta * FOLLOW);
       end.x = lerp(end.x, x, follow);
       end.z = lerp(end.z, z, follow);
     } else {

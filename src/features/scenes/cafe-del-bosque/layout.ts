@@ -188,8 +188,8 @@ export function isOnDock(x: number, z: number, margin = 0): boolean {
 export const FISHING_SPOTS: FishingSpot[] = [
   {
     id: "camalotes", name: "Los Camalotes", x: -1.2, z: 9, radius: 2.6,
-    description: "Hojas flotantes con sombra. Ahí comen las chicas y acecha la tararira.",
-    favours: ["mojarra", "castaneta", "tararira"],
+    description: "Hojas flotantes con sombra. Ahí comen las chicas y la carpa, y acecha la tararira.",
+    favours: ["mojarra", "castaneta", "carpa", "tararira"],
   },
   {
     id: "tronco", name: "El Tronco Hundido", x: 13.4, z: 8.6, radius: 2.4,
@@ -203,8 +203,8 @@ export const FISHING_SPOTS: FishingSpot[] = [
   },
   {
     id: "pozo", name: "El Pozo", x: 3.6, z: 30.4, radius: 3.2,
-    description: "Lo más hondo de la laguna. Hay que tirar lejos: dorados y surubíes.",
-    favours: ["dorado", "surubi"],
+    description: "Lo más hondo de la laguna. Hay que tirar lejos: dorados, surubíes y, dicen, un manguruyú.",
+    favours: ["dorado", "surubi", "manguruyu"],
   },
 ];
 

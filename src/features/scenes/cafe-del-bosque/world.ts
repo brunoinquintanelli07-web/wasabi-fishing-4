@@ -19,12 +19,12 @@ import { createInterior } from "./interior";
 import { DOCK, facesDoor, isIndoors, RADIO } from "./layout";
 import { createMaterials } from "./materials";
 import { createFishingSpots } from "./spots";
-import { SUN } from "./sun";
+import { SKYLIGHT, SUN, SUNLIGHT } from "./sun";
 import { createTerrain } from "./terrain";
 import { Vegetation } from "./vegetation";
 
 function createSun(): DirectionalLight {
-  const sun = new DirectionalLight("#ffd7a3", 4);
+  const sun = new DirectionalLight(SUNLIGHT.color, SUNLIGHT.intensity);
   sun.position.copy(SUN).multiplyScalar(60);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -39,7 +39,6 @@ function createSun(): DirectionalLight {
 /** Builds the whole scene in code: there are no models or images to download. */
 export function createWorld(renderer: WebGLRenderer, music: Music): World {
   const time = { value: 0 };
-  const materials = createMaterials(time);
   const root = new Group();
 
   const skyScene = new Scene();
@@ -47,6 +46,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
   const generator = new PMREMGenerator(renderer);
   const environment = generator.fromScene(skyScene, 0, 1, 400).texture;
   generator.dispose();
+  const materials = createMaterials(time, environment);
 
   const water = new PondWater({
     size: 110,
@@ -62,7 +62,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
 
   // The lights stay visible indoors: removing one would rebuild every shader.
   root.add(
-    new HemisphereLight("#c2d6ec", "#5a5432", 0.85),
+    new HemisphereLight(SKYLIGHT.sky, SKYLIGHT.ground, SKYLIGHT.intensity),
     createSun(),
   );
   const outdoors = new Group();

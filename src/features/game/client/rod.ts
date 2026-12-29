@@ -41,6 +41,8 @@ function bendable<T extends MeshStandardMaterial>(material: T, bend: IUniform<Ve
 
 export interface RodModel {
   root: Group;
+  /** The reel with its handle. */
+  reel: Group;
   /** Turns with the handle; the left hand follows it. */
   crank: Group;
   knob: Vector3;
@@ -101,29 +103,53 @@ export function createRod(): RodModel {
   root.add(new Mesh(fittings.build(), fittingMaterial));
 
   const reelMesh = new Mesh(undefined, metal);
-  root.add(reelMesh);
-  const buildReel = ({ color, weight, id }: Reel, line: Line) => {
-    const reel = new GeometryBatch();
+  const reel = new Group();
+  reel.add(reelMesh);
+  root.add(reel);
+  /** Heavy reels have the spool between two plates. */
+  const buildDrum = ({ color, capacity }: Reel, line: Line) => {
+    const parts = new GeometryBatch();
+    const at = (x: number, y: number, z: number) => REEL.clone().add(v(x, y - 0.012, z));
+    const size = 0.0235 + capacity * 0.00006;
+    parts.tube([v(0, 0.07, -0.0135), v(0, 0.16, -0.0135)], 0.0042, 0.0042, 10, "#2a2e35", { capped: true });
+    parts.tube([v(0, 0.103, -0.012), at(0, 0, size)], 0.012, 0.009, 14, "#2a2e35");
+    for (const side of [-1, 1]) {
+      parts.tube([at(side * 0.021, 0, 0), at(side * 0.027, 0, 0)], size + 0.003, size + 0.003, 36, "#d6dadd", { capped: true });
+      parts.tube([at(side * 0.027, 0, 0), at(side * 0.031, 0, 0)], size, size * 0.86, 36, color, { capped: true });
+      parts.tube([at(side * 0.031, 0, 0), at(side * 0.033, 0, 0)], size * 0.42, size * 0.36, 24, "#d6dadd", { capped: true });
+    }
+    parts.tube([at(-0.021, 0, 0), at(0.021, 0, 0)], size * 0.8, size * 0.8, 36, line.color);
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2 + 0.6;
+      const [y, z] = [Math.cos(angle) * (size + 0.0005), Math.sin(angle) * (size + 0.0005)];
+      parts.tube([at(-0.022, y, z), at(0.022, y, z)], 0.0019, 0.0019, 10, color);
+    }
+    return parts.build();
+  };
+  const buildReel = (model: Reel, line: Line) => {
+    if (model.weight === 3) return buildDrum(model, line);
+    const { color, weight, id } = model;
+    const parts = new GeometryBatch();
     const isPlastic = id === "reel-de-pasta";
     // Heavier reels have a bigger spool.
     const size = 0.86 + weight * 0.11;
     const frame = isPlastic ? "#5a615f" : "#aab0b7";
     const at = (x: number, y: number, z: number) => REEL.clone().add(v(x, y, z));
-    reel.tube([v(0, 0.115, -0.01), at(0, 0.004, 0.02)], 0.0065, 0.0095, 12, "#2a2e35");
-    reel.tube([v(0, 0.07, -0.0135), v(0, 0.16, -0.0135)], 0.0042, 0.0042, 10, "#2a2e35", { capped: true });
-    reel.tube([at(0, -0.034, 0), at(0, -0.018, 0), at(0, 0.012, 0)], 0.019, 0.024, 22, "#2a2e35", { capped: true });
-    reel.tube([at(-0.03, -0.012, 0), at(0.022, -0.012, 0)], 0.0125, 0.0125, 18, color, { capped: true });
-    reel.tube([at(0, 0.014, 0), at(0, 0.02, 0)], 0.029 * size, 0.029 * size, 26, frame, { capped: true });
-    reel.tube([at(0, 0.02, 0), at(0, 0.05, 0)], 0.0215 * size, 0.0215 * size, 26, line.color);
-    reel.tube([at(0, 0.05, 0), at(0, 0.056, 0)], 0.027 * size, 0.024 * size, 26, frame, { capped: true });
-    reel.tube([at(0, 0.056, 0), at(0, 0.064, 0)], 0.014 * size, 0.011 * size, 18, color, { capped: true });
+    parts.tube([v(0, 0.115, -0.01), at(0, 0.004, 0.02)], 0.0065, 0.0095, 12, "#2a2e35");
+    parts.tube([v(0, 0.07, -0.0135), v(0, 0.16, -0.0135)], 0.0042, 0.0042, 10, "#2a2e35", { capped: true });
+    parts.tube([at(0, -0.034, 0), at(0, -0.018, 0), at(0, 0.012, 0)], 0.019, 0.024, 22, "#2a2e35", { capped: true });
+    parts.tube([at(-0.03, -0.012, 0), at(0.022, -0.012, 0)], 0.0125, 0.0125, 18, color, { capped: true });
+    parts.tube([at(0, 0.014, 0), at(0, 0.02, 0)], 0.029 * size, 0.029 * size, 26, frame, { capped: true });
+    parts.tube([at(0, 0.02, 0), at(0, 0.05, 0)], 0.0215 * size, 0.0215 * size, 26, line.color);
+    parts.tube([at(0, 0.05, 0), at(0, 0.056, 0)], 0.027 * size, 0.024 * size, 26, frame, { capped: true });
+    parts.tube([at(0, 0.056, 0), at(0, 0.064, 0)], 0.014 * size, 0.011 * size, 18, color, { capped: true });
     // Bail
     const bail = Array.from({ length: 13 }, (_, s) => {
       const angle = (s / 12) * Math.PI;
       return at(Math.cos(angle) * 0.033 * size, 0.03 + Math.sin(angle) * 0.012, -Math.sin(angle) * 0.034 * size);
     });
-    reel.tube(bail, 0.0014, 0.0014, 6, "#dfe3e6");
-    return reel.build();
+    parts.tube(bail, 0.0014, 0.0014, 6, "#dfe3e6");
+    return parts.build();
   };
 
   const crank = new Group();
@@ -140,23 +166,26 @@ export function createRod(): RodModel {
   knobMesh.rotation.z = Math.PI / 2;
   knobMesh.position.set(-0.012, 0, CRANK_RADIUS);
   crank.add(knobMesh);
-  root.add(crank);
+  reel.add(crank);
 
   return {
     root,
+    reel,
     crank,
     knob: v(-0.026, 0, CRANK_RADIUS),
     bend: bend.value,
-    setReel(reel, line) {
+    setReel(model, line) {
       reelMesh.geometry.dispose();
-      reelMesh.geometry = buildReel(reel, line);
+      reelMesh.geometry = buildReel(model, line);
     },
     setRod(rod) {
       const batch = new GeometryBatch();
       const color = new Color(rod.color);
       const isCane = rod.id === "mojarrera";
       const sections = 60;
-      const thickness = isCane ? 0.0092 : 0.0074;
+      const thickness = isCane ? 0.0092 : 0.0069 + rod.strength * 0.00032;
+      // The strongest ones have a black foam grip.
+      cork.color.set(rod.strength >= 6 ? "#4a4a50" : "#ffffff");
       for (let i = 0; i < sections; i++) {
         const y = (t: number) => 0.15 + (TIP - 0.15) * t;
         const radius = (t: number) => thickness * (1 - t) + 0.0011;

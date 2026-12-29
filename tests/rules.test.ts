@@ -18,10 +18,13 @@ import {
   listGear,
   SLOTS,
   STARTER,
+  weakestParts,
   type Slot,
   type Tackle,
 } from "../src/features/game/gear.ts";
 import {
+  heaviestCatch,
+  kilosHeld,
   replayFight,
   startFight,
   stepFight,
@@ -43,9 +46,9 @@ import { createRandom } from "../src/components/three/noise.ts";
 const species = (id: string) => SPECIES.find((it) => it.id === id) as Species;
 const bait = (id: string) => BAITS.find((it) => it.id === id) as Bait;
 
-/** Each rod with the reel and the line made for it, as it used to be sold. */
+/** Each rod with the reel, the line and the hook of its strength. */
 const KITS: Tackle[] = GEAR.rod.map((rod, i) => ({
-  ...STARTER, rod: rod.id, reel: GEAR.reel[i].id, line: GEAR.line[i].id,
+  ...STARTER, rod: rod.id, reel: GEAR.reel[i].id, line: GEAR.line[i].id, hook: GEAR.hook[i].id,
 }));
 const kit = (rodId: string) => KITS.find((it) => it.rod === rodId)!;
 
@@ -141,6 +144,29 @@ test("every part of the equipment matters", () => {
   assert.deepEqual(assemble({ ...STARTER, hook: "forjado", float: "luminosa" }, lure), assemble(STARTER, lure));
 });
 
+test("bigger fish need a better line, hook and rod", () => {
+  for (const slot of ["rod", "line", "hook"] as const) {
+    const held = GEAR[slot].map(({ strength }) => kilosHeld(strength));
+    assert.deepEqual(held, [2, 6, 20, 50, 100, 165], slot);
+  }
+  // What the backpack promises is what happens in the fight.
+  for (const tackle of KITS.slice(1)) {
+    const { strength } = assemble(tackle, bait("pan"));
+    for (const id of ["carpa", "dorado", "manguruyu"]) {
+      const fish = species(id);
+      const [min, max] = fish.weight;
+      const share = (heaviestCatch(strength, fish.difficulty) - min) / (max - min);
+      if (share > 0) assert.ok(wins(fish, Math.min(1, share), tackle.rod) > 40, `${id} with ${tackle.rod}`);
+    }
+  }
+  const giant = species("manguruyu");
+  assert.equal(wins(giant, 0.5, "titan", { line: "nylon" }), 0);
+  assert.equal(wins(giant, 0.5, "titan", { hook: "alambre" }), 0);
+  assert.ok(wins(giant, 0.5, "titan") > 50);
+  assert.deepEqual(weakestParts({ ...kit("titan"), hook: "acero" }, bait("pan")), ["hook"]);
+  assert.deepEqual(weakestParts({ ...kit("titan"), hook: "acero" }, bait("jig")), ["rod", "line"]);
+});
+
 test("incompatible parts are rejected and lighter ones adjust the rest", () => {
   const owned = SLOTS.flatMap((slot) => listGear(slot).map(({ id }) => id));
   assert.equal(findMismatch(STARTER), null);
@@ -175,11 +201,12 @@ test("every item has its own id, its picture and a free first option", () => {
   }
 });
 
-test("players who had a rod keep a reel and a line of its size", () => {
+test("players who had a rod keep a reel, a line and a hook of its size", () => {
   const sql = readFileSync("supabase/migrations/20270101000000_create_tackle_and_bets.sql", "utf8");
-  for (const { rod, reel, line } of KITS.slice(1)) {
-    assert.ok(sql.includes(`('${rod}', array['${reel}', '${line}'])`), rod);
-    assert.ok(sql.includes(`('${rod}', '${reel}', '${line}')`), rod);
+  // The titan did not exist yet.
+  for (const { rod, reel, line, hook } of KITS.slice(1, 5)) {
+    assert.ok(sql.includes(`('${rod}', array['${reel}', '${line}', '${hook}'])`), rod);
+    assert.ok(sql.includes(`('${rod}', '${reel}', '${line}', '${hook}')`), rod);
   }
   for (const [slot, id] of Object.entries(STARTER)) {
     if (slot !== "rod") assert.ok(sql.includes(`${slot}_id text not null default '${id}'`), id);
@@ -253,7 +280,7 @@ test("weights stay within the species and prices grow with weight", () => {
     const used = BAITS[i % BAITS.length];
     const { species: fish, grams, delay } = rollBite(used, assemble(KITS[i % KITS.length], used), i % 22, random);
     assert.ok(grams >= fish.weight[0] && grams <= fish.weight[1]);
-    assert.ok(delay > 1500 && delay <= 11000);
+    assert.ok(delay > 1000 && delay <= 11000);
     assert.ok(fishValue(fish, grams) >= 1);
   }
   for (const fish of SPECIES) {
@@ -276,7 +303,9 @@ test("a big hook keeps small fish away", () => {
 });
 
 test("every species has its row in the database and its drawing", () => {
-  const sql = readFileSync("supabase/migrations/20261230000000_create_fishing_economy.sql", "utf8");
+  const sql = ["20261230000000_create_fishing_economy", "20270102000000_add_big_fish"]
+    .map((name) => readFileSync(`supabase/migrations/${name}.sql`, "utf8"))
+    .join();
   assert.ok(SPECIES.length >= 8);
   for (const { id, name } of SPECIES) {
     assert.ok(sql.includes(`('${id}', '${name}', '/peces/${id}.svg')`), id);

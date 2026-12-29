@@ -17,26 +17,27 @@ alter table public.profiles
   add column hook_id text not null default 'alambre',
   add column float_id text not null default 'redonda';
 
--- Rods used to include their reel and their line: their owners keep both.
+-- Rods used to include their reel, their line and a hook of their size: their
+-- owners keep them, so that nobody lands smaller fish than before.
 insert into public.player_gear
   select player_id, rod_id from public.player_rods where rod_id <> 'mojarrera';
 insert into public.player_gear
   select r.player_id, part
   from public.player_rods r
   join (values
-    ('telescopica', array['frontal-2000', 'monofilamento']),
-    ('spinning', array['frontal-4000', 'fluorocarbono']),
-    ('baitcasting', array['perfil-bajo', 'multifilamento']),
-    ('surubicera', array['rotativo', 'trenzado'])
+    ('telescopica', array['frontal-2000', 'monofilamento', 'acero']),
+    ('spinning', array['frontal-4000', 'fluorocarbono', 'circular']),
+    ('baitcasting', array['perfil-bajo', 'multifilamento', 'reforzado']),
+    ('surubicera', array['rotativo', 'trenzado', 'forjado'])
   ) as kit (rod_id, parts) using (rod_id)
   cross join unnest(kit.parts) as part;
-update public.profiles p set reel_id = kit.reel_id, line_id = kit.line_id
+update public.profiles p set reel_id = kit.reel_id, line_id = kit.line_id, hook_id = kit.hook_id
   from (values
-    ('telescopica', 'frontal-2000', 'monofilamento'),
-    ('spinning', 'frontal-4000', 'fluorocarbono'),
-    ('baitcasting', 'perfil-bajo', 'multifilamento'),
-    ('surubicera', 'rotativo', 'trenzado')
-  ) as kit (rod_id, reel_id, line_id)
+    ('telescopica', 'frontal-2000', 'monofilamento', 'acero'),
+    ('spinning', 'frontal-4000', 'fluorocarbono', 'circular'),
+    ('baitcasting', 'perfil-bajo', 'multifilamento', 'reforzado'),
+    ('surubicera', 'rotativo', 'trenzado', 'forjado')
+  ) as kit (rod_id, reel_id, line_id, hook_id)
   where p.rod_id = kit.rod_id;
 
 -- The equipment as it was when the line was cast: strength, speed and so on.

@@ -4,17 +4,19 @@ import { WHEEL, WHEEL_SLOWDOWN, WHEEL_TURNS } from "../casino";
 import { BAITS, findBait, findSpecies } from "../catalog";
 import {
   isTooStrong,
+  kilosHeld,
   startFight,
   stepFight,
   TICKS_PER_SECOND,
   type Fight,
   type FightResult,
 } from "../fight";
-import { assemble, findGear, SLOT_NAMES, type Setup, type Slot } from "../gear";
+import { assemble, findGear, partOf, SLOT_NAMES, weakestParts, type Setup, type Slot } from "../gear";
 import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Venue, VenueKind } from "@/features/venues/plans";
 import type { BetResult, FishingSpot, GameState, StoredFish } from "../types";
 import { act, RequestError } from "./api";
+import type { Exhibit } from "./Showcase";
 
 export type Phase =
   | "ready"
@@ -73,6 +75,12 @@ export const SPIN_SECONDS = 5;
 const ATTACK_MS = 600;
 /** Metres before the attack in which the fish swims behind the lure. */
 const CHASE = 2.5;
+/** Share of the walking speed with the line in the water. */
+const PACE: Partial<Record<Phase, number>> = {
+  casting: 0.8, waiting: 0.85, retrieving: 0.6, bite: 0.7, hooking: 0.5, fighting: 0.55, finishing: 0.5,
+};
+/** Line that is left on the spool when the player walks away. */
+const LAST_METRES = 2;
 const LURE_DEPTH = { swimming: 0.008, resting: -0.9 };
 
 const ENDINGS: Record<Exclude<FightResult, "landed">, string> = {
@@ -92,6 +100,7 @@ const insist = <T>(request: () => Promise<T>): Promise<T> =>
   });
 
 const multiplier = new Intl.NumberFormat("es-UY");
+const kilos = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 1 });
 
 function describeBet({ kind, stake, multiplier: prize, payout }: BetResult, fish: string): string {
   if (payout === 0) return kind === "points" ? `Salió 0. Perdiste ${stake} puntos.` : `Salió 0. Perdiste tu ${fish}.`;
@@ -134,7 +143,22 @@ export class FishingSession {
   /** Metres of water that it still has to cross. */
   lureLeft = 0;
   private reeled = 0;
+  /** Where the player was when the way of the lure was measured. */
+  private readonly measuredFrom = new Vector3();
   private attackAfter: number | null = null;
+
+  /** While it is set, the stage draws the equipment instead of the scene. */
+  exhibit: Exhibit | null = null;
+  present(place: Pick<Exhibit, "stage" | "place"> | null) {
+    const { tackle, baitId } = this.view.game;
+    this.exhibit = place && { ...place, tackle, baitId, focus: null, fish: null, turn: 0 };
+  }
+  adjust(changes: Partial<Exhibit>) {
+    if (this.exhibit) Object.assign(this.exhibit, changes);
+  }
+  turnExhibit(radians: number) {
+    if (this.exhibit) this.exhibit.turn += radians;
+  }
 
   readonly place: Place;
   readonly sounds: SoundSystem;
@@ -165,7 +189,8 @@ export class FishingSession {
   private say(text: string, bad = false) {
     window.clearTimeout(this.messageTimer);
     this.set({ message: { text, bad } });
-    this.messageTimer = window.setTimeout(() => this.set({ message: null }), MESSAGE_MS);
+    // Long ones stay long enough to be read.
+    this.messageTimer = window.setTimeout(() => this.set({ message: null }), Math.max(MESSAGE_MS, text.length * 70));
   }
 
   private fail(error: unknown) {
@@ -195,9 +220,26 @@ export class FishingSession {
     return this.reeling && this.attackAfter !== null && this.reeled > this.attackAfter - CHASE;
   }
 
-  /** The line is in the water, so the player stays where they are. */
-  get isAnchored() {
+  get isLineOut() {
     return !["ready", "charging", "caught"].includes(this.view.phase);
+  }
+
+  // --- Walking with the line in the water --------------------------------------
+
+  /** 1 is the normal speed. */
+  get pace() {
+    return PACE[this.view.phase] ?? 1;
+  }
+
+  /** The line has to reach, and nobody takes it into the café. */
+  canWalkTo(x: number, z: number): boolean {
+    if (!this.isLineOut) return true;
+    if (!this.place.isOnDock(x, z)) return false;
+    if (this.fight) return true;
+    const end = this.view.phase === "retrieving" ? this.lure : this.target;
+    const distance = Math.hypot(end.x - x, end.z - z);
+    const isCloser = distance < Math.hypot(end.x - this.player.x, end.z - this.player.z);
+    return isCloser || distance < this.setup.capacity - LAST_METRES;
   }
 
   openPanel(panel: Panel) {
@@ -211,9 +253,11 @@ export class FishingSession {
   /** Finds what the player has in front. */
   private lookAround() {
     let near: VenueKind | null = null;
-    if (!this.isAnchored) {
+    // Nobody lets a fish go to turn the radio on.
+    if (!this.isLineOut || this.view.phase === "waiting") {
       let nearest = Infinity;
       for (const { kind, x, z, radius, look } of this.place.venues) {
+        if (this.isLineOut && kind !== "radio") continue;
         const distance = Math.hypot(x - this.player.x, z - this.player.z);
         const [dx, dz] = [(look?.x ?? x) - this.player.x, (look?.z ?? z) - this.player.z];
         const isAhead = (!look && distance < 0.7) || (dx * this.heading.x + dz * this.heading.z) / Math.hypot(dx, dz) > 0.1;
@@ -343,7 +387,7 @@ export class FishingSession {
       this.attackAfter = attackAfter;
       this.reeled = 0;
       this.lure.copy(this.target);
-      this.lureLeft = retrieveLength([this.player.x, this.player.z], [x, z], this.place.isFishable);
+      this.measureRetrieve();
       if (ranOut) this.say("Era la última. Seguís con miga de pan.");
     } catch (error) {
       if (cast !== this.casts) return;
@@ -351,6 +395,12 @@ export class FishingSession {
       this.set({ phase: "ready" });
       this.fail(error);
     }
+  }
+
+  private measureRetrieve() {
+    const { player, lure } = this;
+    this.measuredFrom.copy(player);
+    this.lureLeft = retrieveLength([player.x, player.z], [lure.x, lure.z], this.place.isFishable);
   }
 
   private async strike() {
@@ -391,16 +441,13 @@ export class FishingSession {
     try {
       // Safe to repeat: a cast stores one fish at most.
       const { result, fish, state } = await insist(() => act("finish", input));
-      const tooStrong = this.fight && isTooStrong(this.fight.setup);
+      const tooStrong = this.fight && isTooStrong(this.fight.setup) ? this.fight.setup.grams : 0;
       const lostLure = this.isLure && (result === "snapped" || result === "spooled");
       this.fight = null;
       this.casts++;
       this.set({ game: state, phase: fish ? "caught" : "ready", caught: fish });
       if (!fish && result !== "landed") {
-        const ending =
-          result === "snapped" && tooStrong
-            ? "Se cortó la tanza. Ese pez pide caña y tanza más resistentes."
-            : ENDINGS[result];
+        const ending = result === "snapped" && tooStrong ? this.explainBreak(tooStrong) : ENDINGS[result];
         this.say(lostLure ? `${ending} Perdiste el señuelo.` : ending, true);
       }
     } catch (error) {
@@ -409,6 +456,21 @@ export class FishingSession {
       this.set({ phase: "ready" });
       this.fail(error);
     }
+  }
+
+  /** What to improve after losing a fish that nobody could land. */
+  private explainBreak(grams: number): string {
+    const { tackle, baitId } = this.view.game;
+    const weakest = weakestParts(tackle, findBait(baitId)!);
+    // Between parts that hold the same, the line is the one that goes.
+    const slot = weakest.includes("line") ? "line" : weakest[0];
+    const { strength } = partOf(tackle, slot) as { strength: number };
+    const [broken, next] = {
+      rod: ["Cedió la caña", "Las más fuertes están en la tienda de pesca."],
+      line: ["Se cortó la tanza", "Cambiala por una mejor en la mochila."],
+      hook: ["Se abrió el anzuelo", "Cambialo por uno mejor en la mochila."],
+    }[slot as "rod" | "line" | "hook"];
+    return `${broken}: aguanta unos ${kilosHeld(strength)} kg y ese pez pesaba ${kilos.format(grams / 1000)} kg. ${next}`;
   }
 
   /** Advances the game. Called on every frame. */
@@ -430,7 +492,8 @@ export class FishingSession {
         this.reeling = this.isLure && this.isHeld;
       } else if (phase === "waiting" && this.biteIn <= 0) {
         navigator.vibrate?.([120, 60, 120]);
-        this.set({ phase: "bite" });
+        // Whatever was open can wait.
+        this.set({ phase: "bite", panel: null });
       }
     } else if (phase === "retrieving" && !this.view.panel) {
       this.retrieve(delta);
@@ -455,6 +518,7 @@ export class FishingSession {
     const depth = this.reeling ? LURE_DEPTH.swimming : LURE_DEPTH.resting;
     const climb = (this.reeling ? 1.6 : 0.3) * delta;
     lure.y += Math.min(climb, Math.max(-climb, depth - lure.y));
+    if (player.distanceTo(this.measuredFrom) > 0.1) this.measureRetrieve();
     if (!this.reeling) return;
 
     const metres = this.setup.speed * delta;
@@ -492,10 +556,17 @@ export class FishingSession {
     }
   }
 
-  /** Equipment cannot change while the line is out. */
-  private get isBusyFishing() {
-    if (!this.isAnchored) return false;
-    this.say("Primero recogé la línea.", true);
+  /** Equipment changes with the line out of the water. Returns false if it cannot come out now. */
+  private takeLineOut(): boolean {
+    const { phase } = this.view;
+    if (phase === "waiting" || phase === "retrieving") {
+      this.casts++;
+      this.reeling = false;
+      this.set({ phase: "ready" });
+    } else if (this.isLineOut) {
+      this.say(phase === "casting" ? "Esperá a que caiga la línea." : "Primero terminá con ese pez.", true);
+      return false;
+    }
     return true;
   }
 
@@ -513,7 +584,7 @@ export class FishingSession {
   }
 
   buyGear(slot: Slot, id: string) {
-    if (this.isBusyFishing) return;
+    if (!this.takeLineOut()) return;
     return this.change(async () => {
       const { isEquipped, state } = await act("buy-gear", { slot, id });
       const { name } = findGear(slot, id)!;
@@ -523,12 +594,12 @@ export class FishingSession {
   }
 
   equipGear(slot: Slot, id: string) {
-    if (this.isBusyFishing) return;
+    if (!this.takeLineOut()) return;
     return this.change(() => act("equip-gear", { slot, id }), `${SLOT_NAMES[slot].one} en uso: ${findGear(slot, id)!.name}.`);
   }
 
   equipBait(baitId: string) {
-    if (this.isBusyFishing) return;
+    if (!this.takeLineOut()) return;
     const { name, isLure } = findBait(baitId)!;
     const done =
       Boolean(isLure) === this.isLure ? `Carnada: ${name}.`
@@ -539,11 +610,16 @@ export class FishingSession {
 
   /** Moves on to the next bait that the player has. */
   nextBait() {
+    // A key pressed by accident must not bring the line back.
+    if (this.isLineOut) {
+      this.say("Primero recogé la línea.", true);
+      return;
+    }
     const { baitId, baits } = this.view.game;
     const owned = BAITS.filter((bait) => "unlimited" in bait || (baits[bait.id] ?? 0) > 0);
     const index = owned.findIndex((bait) => bait.id === baitId);
     const next = owned[(index + 1) % owned.length];
-    if (next.id === baitId) this.say("No tenés otra carnada. Comprá en la tienda de pesca, dentro del café.");
+    if (next.id === baitId) this.say("No tenés otra carnada. Comprá en la mochila o en la tienda de pesca.");
     else void this.equipBait(next.id);
   }
 

@@ -43,6 +43,8 @@ export interface Line extends Part {
 }
 
 export interface Hook extends Part {
+  /** Pull that it stands before opening. */
+  strength: number;
   /** How long it holds on a loose line. 1 is the weakest. */
   hold: number;
   /** 0..1: keeps small fish away. */
@@ -86,6 +88,11 @@ export const GEAR = {
       description: "Carbono macizo. No hay pez del río que la quiebre.",
       reach: 22, strength: 6, color: "#1c1c20",
     },
+    {
+      id: "titan", name: "Titán", price: 3000, weight: 3,
+      description: "Carbono y titanio. Hecha para el manguruyú.",
+      reach: 24, strength: 8.5, color: "#c9501f",
+    },
   ] as const satisfies readonly Rod[],
   reel: [
     {
@@ -112,6 +119,11 @@ export const GEAR = {
       id: "rotativo", name: "Rotativo de río", price: 900, weight: 3,
       description: "Un guinche dorado, con línea para un surubí enojado.",
       speed: 2.55, capacity: 60, color: "#d3a548",
+    },
+    {
+      id: "multiplicador", name: "Multiplicador", price: 1800, weight: 3,
+      description: "Dos velocidades y freno de carbono. Trae hasta el muelle.",
+      speed: 2.8, capacity: 80, color: "#8f2d3f",
     },
   ] as const satisfies readonly Reel[],
   line: [
@@ -140,27 +152,42 @@ export const GEAR = {
       description: "Para remolcar troncos o surubíes.",
       strength: 6, stealth: 1, color: "#6b7f3a",
     },
+    {
+      id: "acerada", name: "Acerada 0,60", price: 1000, weight: 3,
+      description: "Alma de acero forrada. Se ve, pero no hay diente que la corte.",
+      strength: 8.5, stealth: 0.95, color: "#93a7b3",
+    },
   ] as const satisfies readonly Line[],
   hook: [
     {
       id: "alambre", name: "Anzuelo de alambre", price: 0,
       description: "Se dobla mirándolo, pero pesca.",
-      hold: 1, size: 0,
+      strength: 1, hold: 1, size: 0,
     },
     {
       id: "acero", name: "Anzuelo de acero", price: 30,
       description: "Punta afilada y rebaba firme.",
-      hold: 1.3, size: 0.15,
+      strength: 1.7, hold: 1.3, size: 0.12,
     },
     {
       id: "circular", name: "Anzuelo circular", price: 110,
       description: "Se clava solo en la comisura y casi no se suelta.",
-      hold: 1.7, size: 0.3,
+      strength: 2.7, hold: 1.7, size: 0.25,
+    },
+    {
+      id: "reforzado", name: "Anzuelo reforzado", price: 190,
+      description: "Acero doble, para bocas duras.",
+      strength: 4.1, hold: 1.9, size: 0.38,
     },
     {
       id: "forjado", name: "Anzuelo forjado", price: 320,
       description: "Grande y grueso. Los chicos ni lo prueban.",
-      hold: 2.2, size: 0.5,
+      strength: 6, hold: 2.2, size: 0.5,
+    },
+    {
+      id: "garra", name: "Garra de titanio", price: 700,
+      description: "Más gancho que anzuelo. Solo para gigantes.",
+      strength: 8.5, hold: 2.6, size: 0.65,
     },
   ] as const satisfies readonly Hook[],
   float: [
@@ -183,6 +210,11 @@ export const GEAR = {
       id: "luminosa", name: "Boya luminosa", price: 220,
       description: "Brilla, y los peces se acercan a mirar.",
       warning: 1.45, appeal: 1.35, reach: 3, color: "#bcd65f",
+    },
+    {
+      id: "sonora", name: "Boya sonora", price: 480,
+      description: "Suena como una presa. Se arriman hasta los más viejos.",
+      warning: 1.35, appeal: 1.55, reach: 4, color: "#7b4fd0",
     },
   ] as const satisfies readonly Float[],
 };
@@ -240,11 +272,11 @@ const RESERVE = 6;
 /** Joins the parts. With a lure there is neither float nor hook: it has its own. */
 export function assemble(tackle: Tackle, bait: Pick<Bait, "appeal" | "isLure">): Setup {
   const [rod, reel, line] = [partOf(tackle, "rod"), partOf(tackle, "reel"), partOf(tackle, "line")];
-  const hook = bait.isLure ? { hold: 1.4, size: 0.1 } : partOf(tackle, "hook");
+  const hook = bait.isLure ? { strength: Infinity, hold: 1.4, size: 0.1 } : partOf(tackle, "hook");
   const float = bait.isLure ? { warning: 1, appeal: 1, reach: 0 } : partOf(tackle, "float");
   return {
     // The weakest part gives in first.
-    strength: Math.min(rod.strength, line.strength),
+    strength: Math.min(rod.strength, line.strength, hook.strength),
     speed: reel.speed,
     capacity: reel.capacity,
     hold: hook.hold,
@@ -253,6 +285,14 @@ export function assemble(tackle: Tackle, bait: Pick<Bait, "appeal" | "isLure">):
     appeal: bait.appeal * line.stealth * float.appeal,
     warning: float.warning,
   };
+}
+
+/** The parts that would give in first. */
+export function weakestParts(tackle: Tackle, bait: Pick<Bait, "isLure">): Slot[] {
+  const slots = bait.isLure ? (["rod", "line"] as const) : (["rod", "line", "hook"] as const);
+  const strength = (slot: (typeof slots)[number]) => partOf(tackle, slot).strength;
+  const least = Math.min(...slots.map(strength));
+  return slots.filter((slot) => strength(slot) === least);
 }
 
 /** Why two parts do not go together, or null. */
