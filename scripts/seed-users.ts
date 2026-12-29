@@ -1,6 +1,5 @@
 /** Creates the players that do not exist yet. Safe to run more than once. */
 import { createClient } from "@supabase/supabase-js";
-import { hash } from "bcryptjs";
 import { usernameToEmail } from "../src/features/auth/username.ts";
 
 function required(name: string): string {
@@ -14,8 +13,6 @@ const supabase = createClient(
   required("SUPABASE_SECRET_KEY"),
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
-// Imported as a bcrypt hash: plain passwords must meet Supabase's length rule,
-// and the shared initial password does not have to.
 const password = required("SEED_USER_PASSWORD");
 const usernames = required("SEED_USERNAMES")
   .split(",")
@@ -35,7 +32,7 @@ for (const username of usernames) {
   if (!id) {
     const { data, error } = await supabase.auth.admin.createUser({
       email,
-      password_hash: await hash(password, 10),
+      password,
       email_confirm: true,
     });
     if (error) throw new Error(`${username}: ${error.message}`);

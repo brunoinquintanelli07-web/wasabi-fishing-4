@@ -18,16 +18,14 @@ npm run dev
 
 ## Configurar Supabase
 
-1. Crear un proyecto en Supabase.
-2. En **SQL Editor**, ejecutar los archivos de `supabase/migrations/` en orden.
-3. En **Authentication**, desactivar el registro de usuarios nuevos.
-4. Completar `.env.local` con las claves, la contraseña inicial y los nombres de usuario.
-5. Ejecutar `npm run seed:users`. Se puede repetir: no duplica usuarios ni borra puntos.
+1. En **SQL Editor**, ejecutar los archivos de `supabase/migrations/` en orden.
+2. En **Authentication**, desactivar el registro de usuarios nuevos.
+3. Copiar a `.env.local` la URL y las dos claves desde **Project Settings > API Keys**, y completar la contraseña inicial (mínimo 6 caracteres) y los nombres de usuario.
+4. Ejecutar `npm run seed:users`. Se puede repetir: no duplica usuarios ni modifica contraseñas o puntos.
 
-## Configurar Vercel
+## Vercel
 
-1. Importar el repositorio con `main` como rama de producción.
-2. Cargar `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. No cargar las demás variables.
+Cada push a `main` despliega en producción. La integración oficial de Supabase crea las variables del proyecto. La aplicación usa solo `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`.
 
 ## Etapas
 
