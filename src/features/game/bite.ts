@@ -5,6 +5,7 @@ import {
   type BaitId,
   type Species,
 } from "./catalog.ts";
+import type { Point } from "./types.ts";
 
 export interface Bite {
   species: Species;
@@ -44,6 +45,53 @@ export function rollBite(
     grams: Math.round(min + (max - min) * size),
     delay: Math.round((3500 + random() * 7500) / bait.appeal),
   };
+}
+
+/** Chance that something attacks a lure on each metre of its way back. */
+const ATTACK_PER_METRE = 0.15;
+/** Closer than this, a fish would be landed before it fights. */
+const NEAREST_ATTACK = 4;
+const LIFT_DISTANCE = 1.8;
+const STEP = 0.25;
+
+export interface Attack {
+  species: Species;
+  grams: number;
+  /** Metres reeled before the attack. Null when nothing attacks this time. */
+  after: number | null;
+}
+
+/**
+ * Metres that a lure swims from where it fell towards the player, until it
+ * reaches the dock or is lifted out of the water.
+ */
+export function retrieveLength(
+  from: Point,
+  to: Point,
+  isFishable: (x: number, z: number) => boolean,
+): number {
+  const distance = Math.hypot(from[0] - to[0], from[1] - to[1]);
+  let length = 0;
+  while (length + STEP < distance - LIFT_DISTANCE) {
+    const share = (length + STEP) / distance;
+    if (!isFishable(to[0] + (from[0] - to[0]) * share, to[1] + (from[1] - to[1]) * share)) break;
+    length += STEP;
+  }
+  return length;
+}
+
+/** Decides on the server whether a lure is attacked on its way back, and by what. */
+export function rollAttack(
+  bait: Bait,
+  distance: number,
+  length: number,
+  random: () => number,
+): Attack {
+  const metres = 1 + Math.log(1 - random()) / Math.log(1 - ATTACK_PER_METRE);
+  const after = Math.round(metres * 100) / 100;
+  const isAttacked = after <= length && distance - after >= NEAREST_ATTACK;
+  const { species, grams } = rollBite(bait, isAttacked ? distance - after : distance, random);
+  return { species, grams, after: isAttacked ? after : null };
 }
 
 /** Milliseconds to strike once the float sinks. */

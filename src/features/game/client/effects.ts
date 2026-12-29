@@ -1,6 +1,9 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
   DoubleSide,
   Group,
   LatheGeometry,
@@ -8,10 +11,13 @@ import {
   LineBasicMaterial,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Points,
   PointsMaterial,
   RingGeometry,
+  SphereGeometry,
+  TorusGeometry,
   Vector2,
   Vector3,
 } from "three";
@@ -31,6 +37,74 @@ export function createFloat(): Group {
   lathe([[0.0035, 0.05], [0.0032, 0.115], [0, 0.116]], "#ffb02e");
   float.scale.setScalar(1.5);
   return float;
+}
+
+/**
+ * River lure: a small orange fish with a lip and two treble hooks. Its origin is
+ * the nose, where the line is tied, and it looks towards +z.
+ */
+export function createLure(): Group {
+  const lure = new Group();
+  const back = new Color("#e2501f");
+  const side = new Color("#ff8a3d");
+  const belly = new Color("#fff0cf");
+  const bar = new Color("#7c2410");
+
+  const body = new SphereGeometry(0.5, 40, 28);
+  const position = body.getAttribute("position");
+  const colors = new Float32Array(position.count * 3);
+  const color = new Color();
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i) * 2, position.getY(i) * 2, position.getZ(i) * 2];
+    // Fuller at the head and thin at the tail.
+    const girth = z > 0 ? 1 : 1 - 0.55 * z * z;
+    position.setXYZ(i, x * 0.0085 * girth, y * 0.0125 * girth + z * z * 0.002, z * 0.046 - 0.046);
+    color.copy(y > 0.35 ? back : y > -0.3 ? side : belly);
+    if (y > -0.2 && z < 0.3 && Math.sin(z * 17) > 0.45) color.copy(bar);
+    color.toArray(colors, i * 3);
+  }
+  body.setAttribute("color", new BufferAttribute(colors, 3));
+  body.computeVertexNormals();
+  lure.add(new Mesh(body, new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 1 })));
+
+  const white = new MeshStandardMaterial({ color: "#ffe672", roughness: 0.3 });
+  const black = new MeshStandardMaterial({ color: "#0e1512", roughness: 0.2 });
+  for (const x of [-1, 1]) {
+    const eye = new Mesh(new SphereGeometry(0.0034, 14, 10), white);
+    eye.position.set(x * 0.0058, 0.004, -0.018);
+    const pupil = new Mesh(new SphereGeometry(0.002, 12, 8), black);
+    pupil.position.set(x * 0.0082, 0.004, -0.0172);
+    lure.add(eye, pupil);
+  }
+  const lip = new Mesh(
+    new CircleGeometry(0.0085, 20),
+    new MeshPhysicalMaterial({ color: "#dff3f0", transparent: true, opacity: 0.7, roughness: 0.1, side: DoubleSide }),
+  );
+  lip.position.set(0, -0.0095, 0.001);
+  lip.rotation.x = -0.9;
+  lure.add(lip);
+
+  const steel = new MeshStandardMaterial({ color: "#aab4b8", roughness: 0.3, metalness: 0.9 });
+  const bend = new TorusGeometry(0.0055, 0.0008, 6, 14, Math.PI * 1.1);
+  const shank = new CylinderGeometry(0.0008, 0.0008, 0.013, 6);
+  for (const z of [-0.034, -0.078]) {
+    const treble = new Group();
+    treble.position.set(0, z < -0.05 ? -0.006 : -0.012, z);
+    for (let i = 0; i < 3; i++) {
+      const hook = new Group();
+      hook.rotation.y = (i / 3) * Math.PI * 2;
+      const curve = new Mesh(bend, steel);
+      curve.position.set(0.0055, -0.013, 0);
+      curve.rotation.z = Math.PI;
+      const stem = new Mesh(shank, steel);
+      stem.position.y = -0.0065;
+      hook.add(curve, stem);
+      treble.add(hook);
+    }
+    lure.add(treble);
+  }
+  lure.scale.setScalar(2.3);
+  return lure;
 }
 
 const POINTS = 26;

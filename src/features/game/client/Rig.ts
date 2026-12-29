@@ -1,7 +1,7 @@
 import { Group, MathUtils, PerspectiveCamera, Vector2, Vector3, type Camera, type Mesh, type Object3D } from "three";
 import { findSpecies, illustrationOf } from "../catalog";
 import { createArms } from "./arms";
-import { createAimMark, createFloat, FishingLine, Spray } from "./effects";
+import { createAimMark, createFloat, createLure, FishingLine, Spray } from "./effects";
 import { createFish, fishLength } from "./fishModel";
 import { createRod } from "./rod";
 import type { FishingSession, Phase } from "./session";
@@ -28,6 +28,7 @@ const POSES: Record<Phase, Pose> = {
   charging: { x: 0.22, y: -0.24, z: -0.6, lift: 40, turn: 6 },
   casting: { x: 0.19, y: -0.26, z: -0.68, lift: 14, turn: 6 },
   waiting: { x: 0.21, y: -0.3, z: -0.64, lift: 24, turn: 8 },
+  retrieving: { x: 0.2, y: -0.29, z: -0.63, lift: 27, turn: 12 },
   bite: { x: 0.21, y: -0.3, z: -0.64, lift: 22, turn: 8 },
   hooking: { x: 0.2, y: -0.25, z: -0.6, lift: 58, turn: 7 },
   fighting: { x: 0.19, y: -0.28, z: -0.62, lift: 46, turn: 7 },
@@ -35,7 +36,7 @@ const POSES: Record<Phase, Pose> = {
   caught: { x: 0.25, y: -0.3, z: -0.62, lift: 60, turn: 14 },
 };
 
-/** Arms, rod, line, float and fish. It only shows what the session decides. */
+/** Arms, rod, line, float or lure, and fish. It only shows what the session decides. */
 export class Rig {
   /** Moves with the camera. */
   readonly hands = new Group();
@@ -46,6 +47,7 @@ export class Rig {
   private readonly arms = createArms();
   private readonly line = new FishingLine();
   private readonly float = createFloat();
+  private readonly lure = createLure();
   private readonly spray = new Spray();
   private readonly mark = createAimMark();
   private readonly pose = { ...POSES.ready };
@@ -79,7 +81,7 @@ export class Rig {
     root.add(this.arms.right, this.arms.left);
     root.rotation.order = "YXZ";
     this.hands.add(root);
-    this.water.add(this.line, this.float, this.spray, this.mark);
+    this.water.add(this.line, this.float, this.lure, this.spray, this.mark);
     for (const group of [this.hands, this.water]) this.assignLayer(group);
   }
 
@@ -121,7 +123,8 @@ export class Rig {
       phase === "fighting" && fight
         ? Math.max(0, 0.5 - fight.tension) * length * 0.12
         : isLoose ? length * 0.09
-        : phase === "casting" ? length * 0.05 : 0;
+        : phase === "casting" ? length * 0.05
+        : phase === "retrieving" && !session.reeling ? length * 0.03 : 0;
     this.line.stretch(this.tip, this.end, sag);
 
     this.mark.visible = phase === "charging";
@@ -172,7 +175,8 @@ export class Rig {
     );
     root.rotation.set(degToRad(pose.lift - 90 + shake * 60), degToRad(pose.turn), degToRad(-4));
 
-    const isReeling = phase === "fighting" ? session.reeling : phase === "finishing";
+    const isReeling =
+      phase === "fighting" || phase === "retrieving" ? session.reeling : phase === "finishing";
     if (isReeling) this.crank -= delta * 11;
     this.rod.crank.rotation.x = this.crank;
     const { left } = this.arms;
@@ -193,6 +197,8 @@ export class Rig {
     else if (phase === "bite") load = 0.1 + Math.abs(Math.sin(this.time.value * 17)) * 0.08;
     else if (phase === "caught" && this.fish) load = 0.12 + Math.min(0.4, this.fish.length * 0.28);
     else if (phase === "charging") load = 0.05;
+    // The lip of the lure makes the tip tremble.
+    else if (phase === "retrieving" && session.reeling) load = 0.11 + Math.sin(this.time.value * 26) * 0.012;
     // Whips forward when the cast is released.
     const whip = phase === "casting" ? Math.sin(Math.min(1, session.phaseTime / 0.3) * Math.PI) * -0.35 : 0;
 
@@ -205,13 +211,17 @@ export class Rig {
     bend.y = damp(bend.y, this.bendGoal.y, whip ? 40 : 12, delta);
   }
 
-  /** Moves the float, which is where the line ends. */
+  /** Moves the float or the lure, which is where the line ends. */
   private placeEnd(delta: number, entered: boolean, camera: Camera) {
-    const { phase, session, end, float } = this;
+    const { phase, session, end, float, lure } = this;
     const { target, phaseTime } = session;
     const time = this.time.value;
-    float.visible = phase !== "caught" && phase !== "finishing";
+    const isShown = phase !== "caught" && phase !== "finishing";
+    float.visible = isShown && !session.isLure;
+    lure.visible = isShown && session.isLure;
     float.rotation.set(0, 0, 0);
+    // Hangs from its nose.
+    lure.rotation.set(-Math.PI / 2, 0, 0, "XYZ");
 
     if (phase === "ready" || phase === "charging") {
       // Hangs from the tip and swings behind its movement.
@@ -223,6 +233,7 @@ export class Rig {
         this.swing.set(0, 0, 0);
       }
       float.rotation.set(this.swing.z * 0.12, 0, -this.swing.x * 0.12);
+      lure.rotation.set(-Math.PI / 2 + this.swing.z * 0.12, this.swing.x * 0.12, time * 0.5);
     } else if (phase === "casting") {
       if (entered) this.angle = 0;
       const t = clamp((phaseTime - FLIGHT_START) / (FLIGHT_END - FLIGHT_START), 0, 1);
@@ -245,8 +256,10 @@ export class Rig {
       }
       end.set(target.x, Math.sin(time * 1.7) * 0.008 - nibble, target.z);
       float.rotation.set(Math.sin(time * 1.3) * 0.12, 0, Math.cos(time * 1.1) * 0.12);
+    } else if (phase === "retrieving") {
+      this.swimLure(entered);
     } else if (phase === "bite" || phase === "hooking") {
-      if (entered && phase === "bite") this.disturb(target.x, target.z, 1);
+      if (entered && (phase === "bite" || session.isLure)) this.disturb(target.x, target.z, 1);
       end.set(
         target.x + Math.sin(time * 23) * 0.04,
         -0.13 + Math.sin(time * 19) * 0.04,
@@ -263,6 +276,36 @@ export class Rig {
       end.lerp(this.helper.setY(0.1), 1 - Math.exp(-delta * 3));
     }
     float.position.copy(end);
+    lure.position.copy(end);
+  }
+
+  /** Follows the lure of the session, with its wake and that of a chasing fish. */
+  private swimLure(entered: boolean) {
+    const { session, end, lure } = this;
+    const { player, reeling, isChased } = session;
+    const time = this.time.value;
+    if (entered) this.nextSplash = time;
+    end.copy(session.lure);
+
+    const away = Math.atan2(player.x - end.x, player.z - end.z);
+    const beat = reeling ? time * 24 : time * 3;
+    lure.rotation.set(
+      reeling ? 0.12 : 0.55,
+      away + Math.sin(beat) * (reeling ? 0.34 : 0.05),
+      Math.sin(beat + 1) * (reeling ? 0.4 : 0.08),
+      "YXZ",
+    );
+    if (!reeling || time < this.nextSplash) return;
+    this.nextSplash = time + (isChased ? 0.12 : 0.17);
+    this.disturb(end.x, end.z, 0.5);
+    if (isChased) {
+      // The back of the fish pushes water a little behind.
+      const gap = 0.55 + Math.random() * 0.5;
+      const x = end.x - Math.sin(away) * gap + (Math.random() - 0.5) * 0.3;
+      const z = end.z - Math.cos(away) * gap + (Math.random() - 0.5) * 0.3;
+      if (Math.random() < 0.5) this.disturb(x, z, 0.8);
+      else this.splash(x, z, 0.9);
+    }
   }
 
   private followFish(delta: number, entered: boolean) {

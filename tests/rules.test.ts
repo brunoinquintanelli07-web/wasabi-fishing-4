@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { biteChances, rollBite } from "../src/features/game/bite.ts";
+import { biteChances, retrieveLength, rollAttack, rollBite } from "../src/features/game/bite.ts";
 import {
   BAITS,
   fishValue,
@@ -120,6 +120,34 @@ test("every bait attracts its own species and something always bites", () => {
   };
   assert.equal(share("pan", "dorado"), 0);
   assert.ok(share("senuelo", "dorado") > 0.2);
+});
+
+test("a lure is attacked on its way back, never before it moves nor at the dock", () => {
+  const lure = BAITS.find((bait) => "isLure" in bait)!;
+  const random = createRandom(23).next;
+  const count = (distance: number) => {
+    let attacks = 0;
+    for (let i = 0; i < 3000; i++) {
+      const { after } = rollAttack(lure, distance, distance - 2, random);
+      if (after === null) continue;
+      attacks++;
+      assert.ok(after >= 1);
+      assert.ok(distance - after >= 4);
+    }
+    return attacks / 3000;
+  };
+  const [short, long] = [count(8), count(18)];
+  assert.ok(short > 0.15 && short < long, `${short} ${long}`);
+  assert.ok(long < 0.95, "some casts bring nothing");
+});
+
+test("a lure swims until the dock stops it", () => {
+  // From the walkway towards open water: nothing on the way but the walkway.
+  const side = retrieveLength([6.4, 8], [-3, 8], isFishable);
+  assert.ok(side > 7 && side < 8.5, String(side));
+  // From the far end of the platform, across it.
+  assert.ok(retrieveLength([6.4, 13.6], [6.4, 24], isFishable) < 8);
+  assert.equal(retrieveLength([6.4, 14], [6.4, 13], isFishable), 0);
 });
 
 test("weights stay within the species and prices grow with weight", () => {

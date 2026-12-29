@@ -43,7 +43,11 @@
 - `fight.ts` simula la pelea con pasos fijos y una semilla. El navegador la juega y envía solo en qué pasos recogió; el servidor la repite y decide. Por eso ahí solo se usan `+ - * /`.
 - `service.ts` valida cada acción de `POST /api/game/<acción>` y aplica el resultado con una función de Postgres, en una sola transacción.
 - `client/session.ts` lleva el estado de la pesca; `client/Rig.ts` lo muestra con brazos, caña, línea y pez.
-- Cada lanzamiento gasta una carnada. La miga de pan es ilimitada, así nadie queda sin poder pescar.
+- Hay dos formas de pescar, según la carnada:
+  - **Con boya:** se espera el pique y se clava. El servidor sortea cuándo pica.
+  - **Con señuelo** (`isLure`): no hay boya. Se trae recogiendo y el pez ataca en movimiento. El servidor sortea en qué metro del recorrido, o si no ataca nada. `retrieveLength` mide el recorrido igual en el servidor y en el navegador.
+- El señuelo no se gasta. La base lo descuenta al clavar y lo devuelve al terminar, salvo que se corte la línea. Abandonar la pelea también lo pierde.
+- Cada lanzamiento con boya gasta una carnada. La miga de pan es ilimitada, así nadie queda sin poder pescar.
 
 ## Ranking y capturas
 

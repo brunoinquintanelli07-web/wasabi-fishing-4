@@ -4,7 +4,7 @@ import type { Player } from "@/features/players/session";
 import { isFishable, isOnDock } from "@/features/scenes/cafe-del-bosque/layout";
 import type { AvailableSceneId } from "@/features/scenes/registry";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { rollBite, strikeWindow } from "./bite";
+import { retrieveLength, rollAttack, rollBite, strikeWindow } from "./bite";
 import {
   findBait,
   findRod,
@@ -22,6 +22,10 @@ const FREE_BAIT = "pan";
 /** Covers slow networks: the browser already checked the exact moment. */
 const STRIKE_TOLERANCE_MS = 2500;
 const LONGEST_FIGHT_MS = 10 * 60_000;
+/** A lure can rest in the water for as long as the player wants. */
+const LONGEST_RETRIEVE_MS = 15 * 60_000;
+/** A cast that nothing attacks: the largest delay that the database accepts. */
+const NEVER_MS = 2 ** 31 - 1;
 
 /** Where each scene lets players fish. */
 const WATERS: Record<
@@ -140,8 +144,21 @@ export const handlers: Handlers = {
     }
 
     const random = () => randomInt(2 ** 32) / 2 ** 32;
-    const bite = rollBite(bait, distance, random);
-    const window = strikeWindow(bite.species);
+    const roll = () => {
+      if (!bait.isLure) {
+        const bite = rollBite(bait, distance, random);
+        return { ...bite, distance, after: null, window: strikeWindow(bite.species) };
+      }
+      const attack = rollAttack(bait, distance, retrieveLength(from, to, water.isFishable), random);
+      return {
+        ...attack,
+        distance: distance - (attack.after ?? 0),
+        // Nobody reels faster than the rod. The margin covers slow clocks.
+        delay: attack.after === null ? NEVER_MS : Math.round((attack.after / rod.speed) * 900),
+        window: LONGEST_RETRIEVE_MS,
+      };
+    };
+    const bite = roll();
     const castId = await call<string>("start_cast", {
       p_player: player.id,
       p_scene: sceneId,
@@ -151,14 +168,16 @@ export const handlers: Handlers = {
       p_species: bite.species.id,
       p_weight: bite.grams,
       p_seed: randomInt(2 ** 32),
-      p_distance: distance,
+      p_distance: bite.distance,
       p_delay_ms: bite.delay,
-      p_window_ms: window,
+      p_window_ms: bite.window,
+      p_is_lure: Boolean(bait.isLure),
     });
     return {
       castId,
       delay: bite.delay,
-      window,
+      window: bite.window,
+      attackAfter: bite.after,
       state: await getGameState(player.id),
     };
   },
@@ -201,6 +220,8 @@ export const handlers: Handlers = {
       p_cast: castId,
       p_landed: fight.result === "landed",
       p_value: value,
+      p_line_broke: fight.result === "snapped" || fight.result === "spooled",
+      p_free_bait: FREE_BAIT,
     });
     return {
       result: fight.result,

@@ -19,6 +19,7 @@ const HINTS: Partial<Record<Phase, [mouse: string, touch: string]>> = {
   ready: ["Mantené el clic para cargar el lanzamiento", "Mantené Lanzar para cargar"],
   charging: ["Soltá para lanzar", "Soltá para lanzar"],
   waiting: ["Esperá a que se hunda la boya", "Esperá a que se hunda la boya"],
+  retrieving: ["Mantené el clic para traer el señuelo", "Mantené Traer para mover el señuelo"],
   bite: ["¡Picó! Hacé clic", "¡Picó! Tocá Clavar"],
   fighting: ["Mantené el clic para recoger. Soltá si llega al rojo", "Mantené Recoger. Soltá si llega al rojo"],
 };
@@ -35,7 +36,8 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
   const isFree = useIsMouseFree(surface);
   const rod = findRod(game.rodId)!;
   const bait = findBait(game.baitId)!;
-  const hint = HINTS[phase];
+  const isAttack = phase === "hooking" && Boolean(bait.isLure);
+  const hint = isAttack ? ["¡Te atacó!", "¡Te atacó!"] : HINTS[phase];
 
   return (
     <div className={styles.hud}>
@@ -85,9 +87,10 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
           </p>
         )}
         {phase === "charging" && <PowerBar session={session} />}
+        {phase === "retrieving" && <LureMeter session={session} />}
         {phase === "fighting" && <TensionBar session={session} />}
         {hint && !message && !panel && (
-          <p className={styles.hint} data-urgent={phase === "bite" || undefined}>
+          <p className={styles.hint} data-urgent={phase === "bite" || isAttack || undefined}>
             <span className={styles.forMouse}>{hint[0]}</span>
             <span className={styles.forTouch}>{hint[1]}</span>
           </p>
@@ -169,6 +172,26 @@ function PowerBar({ session }: { session: FishingSession }) {
     <div className={styles.meter}>
       <p><span>Lanzamiento</span><span ref={label} /></p>
       <div className={styles.track}><span ref={fill} className={styles.power} /></div>
+    </div>
+  );
+}
+
+/** How far the lure is and what it is doing. */
+function LureMeter({ session }: { session: FishingSession }) {
+  const meter = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const state = useRef<HTMLSpanElement>(null);
+  useFrameLoop(() => {
+    if (!meter.current || !label.current || !state.current) return;
+    const { lure, player, reeling, isChased } = session;
+    label.current.textContent = `${metres.format(Math.hypot(lure.x - player.x, lure.z - player.z))} m`;
+    meter.current.dataset.chased = String(isChased);
+    state.current.textContent =
+      isChased ? "¡Algo lo sigue! No pares" : reeling ? "Nadando" : "Se hunde";
+  });
+  return (
+    <div ref={meter} className={styles.meter} data-testid="lure">
+      <p><span ref={state} /><span ref={label} /></p>
     </div>
   );
 }

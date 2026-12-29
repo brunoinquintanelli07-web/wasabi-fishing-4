@@ -13,6 +13,11 @@ export interface Bait {
   pack: number;
   /** The free bait never runs out, so nobody is left unable to fish. */
   unlimited?: true;
+  /**
+   * Fished without a float: fish attack it while the player reels it in. It is
+   * not eaten, and only a broken line loses it.
+   */
+  isLure?: true;
   /** Shortens the wait for a bite. 1 is the slowest. */
   appeal: number;
 }
@@ -35,8 +40,8 @@ export const BAITS = [
     description: "Una mojarra viva. La buscan tarariras y surubíes.",
   },
   {
-    id: "senuelo", name: "Señuelo de río", price: 14, pack: 5, appeal: 1.5,
-    description: "Brilla al recoger. El dorado no se resiste.",
+    id: "senuelo", name: "Señuelo de río", price: 60, pack: 1, isLure: true, appeal: 1.5,
+    description: "Va sin boya: tiralo y traelo. No se gasta, pero lo perdés si se corta la tanza.",
   },
 ] as const satisfies readonly Bait[];
 

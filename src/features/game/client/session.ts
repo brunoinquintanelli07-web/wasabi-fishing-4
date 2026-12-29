@@ -1,4 +1,5 @@
 import { Vector3 } from "three";
+import { retrieveLength } from "../bite";
 import { BAITS, findBait, findRod } from "../catalog";
 import {
   isTooStrong,
@@ -16,6 +17,7 @@ export type Phase =
   | "charging"
   | "casting"
   | "waiting"
+  | "retrieving"
   | "bite"
   | "hooking"
   | "fighting"
@@ -47,6 +49,11 @@ const SHORTEST_CAST = 3.5;
 const CHARGE_SECONDS = 1.25;
 const FLIGHT_SECONDS = 1;
 const MESSAGE_MS = 4500;
+/** An attack is seen for this long, even when the server answers sooner. */
+const ATTACK_MS = 600;
+/** Metres before the attack in which the fish swims behind the lure. */
+const CHASE = 2.5;
+const LURE_DEPTH = { swimming: 0.008, resting: -0.9 };
 
 const ENDINGS: Record<Exclude<FightResult, "landed">, string> = {
   snapped: "Se cortó la tanza. Soltá cuando la tensión llegue al rojo.",
@@ -80,6 +87,15 @@ export class FishingSession {
   private strikeFor = 0;
   fight: Fight | null = null;
   reeling = false;
+  /** The action button is down. */
+  private isHeld = false;
+
+  /** Where the lure is, from the moment it falls until something takes it. */
+  readonly lure = new Vector3();
+  /** Metres of water that it still has to cross. */
+  lureLeft = 0;
+  private reeled = 0;
+  private attackAfter: number | null = null;
 
   readonly place: Place;
 
@@ -122,6 +138,16 @@ export class FishingSession {
     return findRod(this.view.game.rodId)!;
   }
 
+  /** Lures are fished without a float. */
+  get isLure() {
+    return Boolean(findBait(this.view.game.baitId)!.isLure);
+  }
+
+  /** Something swims behind the lure and is about to attack. */
+  get isChased() {
+    return this.reeling && this.attackAfter !== null && this.reeled > this.attackAfter - CHASE;
+  }
+
   /** The line is in the water, so the player stays where they are. */
   get isAnchored() {
     return !["ready", "charging", "caught"].includes(this.view.phase);
@@ -138,6 +164,7 @@ export class FishingSession {
   press() {
     const { phase, panel } = this.view;
     if (panel) return;
+    this.isHeld = true;
     if (phase === "ready") {
       if (!this.place.isOnDock(this.player.x, this.player.z)) {
         this.say("Solo se puede pescar desde el muelle.", true);
@@ -152,8 +179,8 @@ export class FishingSession {
       this.say("Recogiste antes del pique.");
     } else if (phase === "bite") {
       void this.strike();
-    } else if (phase === "fighting") {
-      this.setReeling(true);
+    } else if (phase === "fighting" || phase === "retrieving") {
+      this.reeling = true;
     } else if (phase === "caught" && this.phaseTime > 0.8) {
       this.set({ phase: "ready", caught: null });
     }
@@ -161,12 +188,8 @@ export class FishingSession {
 
   release() {
     if (this.view.phase === "charging" && !this.view.panel) void this.cast();
-    this.setReeling(false);
-  }
-
-  private setReeling(reeling: boolean) {
-    if (this.reeling === reeling) return;
-    this.reeling = reeling;
+    this.isHeld = false;
+    this.reeling = false;
   }
 
   // --- Phases ---------------------------------------------------------------
@@ -189,7 +212,7 @@ export class FishingSession {
     this.biteIn = Infinity;
     this.set({ phase: "casting" });
     try {
-      const { castId, delay, window: strikeFor, state } = await act("cast", {
+      const { castId, delay, window: strikeFor, attackAfter, state } = await act("cast", {
         sceneId: this.place.id,
         from: [this.player.x, this.player.z],
         to: [x, z],
@@ -200,6 +223,10 @@ export class FishingSession {
       this.castId = castId;
       this.biteIn = delay / 1000;
       this.strikeFor = strikeFor / 1000;
+      this.attackAfter = attackAfter;
+      this.reeled = 0;
+      this.lure.copy(this.target);
+      this.lureLeft = retrieveLength([this.player.x, this.player.z], [x, z], this.place.isFishable);
       if (ranOut) this.say("Era la última. Seguís con miga de pan.");
     } catch (error) {
       if (cast !== this.casts) return;
@@ -213,16 +240,20 @@ export class FishingSession {
     const cast = this.casts;
     this.set({ phase: "hooking" });
     try {
-      const { fight } = await act("hook", { castId: this.castId });
+      const [{ fight }] = await Promise.all([
+        act("hook", { castId: this.castId }),
+        new Promise((resolve) => setTimeout(resolve, this.isLure ? ATTACK_MS : 0)),
+      ]);
       if (cast !== this.casts) return;
       if (!fight) {
-        this.escape("Clavaste tarde y se fue.");
+        this.escape(this.isLure ? "Atacó, pero no se enganchó." : "Clavaste tarde y se fue.");
         return;
       }
       this.fight = startFight(fight);
       this.toggles = [];
       this.lag = 0;
-      this.reeling = false;
+      // A lure is attacked while reeling, and the player may still be at it.
+      this.reeling = this.isLure && this.isHeld;
       this.set({ phase: "fighting" });
     } catch (error) {
       this.set({ phase: "ready" });
@@ -247,16 +278,16 @@ export class FishingSession {
         return new Promise((resolve) => setTimeout(resolve, 1200)).then(() => act("finish", input));
       });
       const tooStrong = this.fight && isTooStrong(this.fight.setup);
+      const lostLure = this.isLure && (result === "snapped" || result === "spooled");
       this.fight = null;
       this.casts++;
       this.set({ game: state, phase: fish ? "caught" : "ready", caught: fish });
       if (!fish && result !== "landed") {
-        this.say(
+        const ending =
           result === "snapped" && tooStrong
             ? "Se cortó la tanza. Ese pez pide una caña más resistente."
-            : ENDINGS[result],
-          true,
-        );
+            : ENDINGS[result];
+        this.say(lostLure ? `${ending} Perdiste el señuelo.` : ending, true);
       }
     } catch (error) {
       this.fight = null;
@@ -280,11 +311,14 @@ export class FishingSession {
     } else if (phase === "casting" || phase === "waiting") {
       this.biteIn -= delta;
       if (phase === "casting" && this.phaseTime > FLIGHT_SECONDS && this.biteIn < Infinity) {
-        this.set({ phase: "waiting" });
+        this.set({ phase: this.isLure ? "retrieving" : "waiting" });
+        this.reeling = this.isLure && this.isHeld;
       } else if (phase === "waiting" && this.biteIn <= 0) {
         navigator.vibrate?.([120, 60, 120]);
         this.set({ phase: "bite" });
       }
+    } else if (phase === "retrieving" && !this.view.panel) {
+      this.retrieve(delta);
     } else if (phase === "bite" && this.phaseTime > this.strikeFor) {
       this.escape("Se comió la carnada y se fue. Clavá apenas se hunda la boya.");
     } else if (phase === "fighting" && this.fight && !this.view.panel) {
@@ -297,6 +331,34 @@ export class FishingSession {
         stepFight(this.fight, this.reeling);
       }
       if (this.fight.result) void this.finish();
+    }
+  }
+
+  /** Swims towards the player while they reel, and sinks while they rest. */
+  private retrieve(delta: number) {
+    const { lure, player } = this;
+    const depth = this.reeling ? LURE_DEPTH.swimming : LURE_DEPTH.resting;
+    const climb = (this.reeling ? 1.6 : 0.3) * delta;
+    lure.y += Math.min(climb, Math.max(-climb, depth - lure.y));
+    if (!this.reeling) return;
+
+    const metres = this.rod.speed * delta;
+    const share = metres / Math.max(metres, Math.hypot(player.x - lure.x, player.z - lure.z));
+    lure.x += (player.x - lure.x) * share;
+    lure.z += (player.z - lure.z) * share;
+    this.reeled += metres;
+    this.lureLeft -= metres;
+
+    if (this.attackAfter !== null && this.reeled >= this.attackAfter) {
+      this.target.set(lure.x, 0, lure.z);
+      this.attackAfter = null;
+      navigator.vibrate?.([200, 50, 80]);
+      void this.strike();
+    } else if (this.lureLeft <= 0) {
+      this.casts++;
+      this.reeling = false;
+      this.set({ phase: "ready" });
+      this.say("El señuelo volvió sin nada. Probá otro tiro.");
     }
   }
 
@@ -347,7 +409,12 @@ export class FishingSession {
 
   equipBait(baitId: string) {
     if (this.isBusyFishing) return;
-    return this.change(() => act("equip-bait", { baitId }), `Carnada: ${findBait(baitId)!.name}.`);
+    const { name, isLure } = findBait(baitId)!;
+    const done =
+      Boolean(isLure) === this.isLure ? `Carnada: ${name}.`
+      : isLure ? `Sacaste la boya. Ahora: ${name}.`
+      : `Pusiste la boya. Carnada: ${name}.`;
+    return this.change(() => act("equip-bait", { baitId }), done);
   }
 
   /** Moves on to the next bait that the player has. */

@@ -15,6 +15,7 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Café del Bosque en 3D: agua con reflejos y ondas, bosque, luces y sombras
 - [x] Primera persona con brazos y caña, WASD y mouse, colisiones
 - [x] Pesca solo desde el muelle: lanzamiento, pique, enganche, tensión y pérdida
+- [x] Pesca con señuelo: sin boya, se tira y se trae, y el pez ataca en movimiento
 - [x] Diez especies de agua dulce de Uruguay, con peso, rareza, dificultad e ilustración
 - [x] Cinco carnadas y cinco cañas con efecto real
 - [x] Mochila y tienda: vender, comprar y equipar

@@ -26,7 +26,15 @@ export type Point = [x: number, z: number];
 export interface GameActions {
   cast: {
     input: { sceneId: string; from: Point; to: Point };
-    output: { castId: string; delay: number; window: number; state: GameState };
+    output: {
+      castId: string;
+      /** With a float: milliseconds until the bite, and to strike after it. */
+      delay: number;
+      window: number;
+      /** With a lure: metres reeled before the attack. Null if there is none. */
+      attackAfter: number | null;
+      state: GameState;
+    };
   };
   hook: {
     input: { castId: string };

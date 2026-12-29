@@ -8,6 +8,7 @@ const LABELS: Record<Phase, string> = {
   charging: "Soltá",
   casting: "…",
   waiting: "Sacar",
+  retrieving: "Traer",
   bite: "¡Clavar!",
   hooking: "…",
   fighting: "Recoger",
