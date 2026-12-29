@@ -1,11 +1,15 @@
 import {
   Color,
+  DynamicDrawUsage,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   Quaternion,
   Vector3,
+  type Camera,
+  type Frustum,
+  type InstancedBufferAttribute,
   type BufferGeometry,
   type Material,
 } from "three";
@@ -25,6 +29,8 @@ import {
 import type { Materials } from "./materials";
 import { SUN } from "./sun";
 
+/** After what hides them, so the graphics card skips the covered pixels. */
+const DRAWN = { bark: 1, leaves: 2 };
 const UP = new Vector3(0, 1, 0);
 const BARK = "#54463a";
 
@@ -60,6 +66,7 @@ function addLeaves(
   const outer = new Color("#7d8f3e");
   const golden = new Color("#dcae48");
 
+  const cards: { away: number; corners: number[] }[] = [];
   for (const { centre, radius } of blobs) {
     const count = Math.round(density * radius * radius);
     for (let i = 0; i < count; i++) {
@@ -108,9 +115,14 @@ function addLeaves(
           color,
         ),
       );
-      batch.triangle(corners[0], corners[1], corners[2]);
-      batch.triangle(corners[0], corners[2], corners[3]);
+      cards.push({ away: point.distanceTo(crown), corners });
     }
+  }
+  // The outer leaves first: they cover the inner ones from any side.
+  cards.sort((a, b) => b.away - a.away);
+  for (const { corners } of cards) {
+    batch.triangle(corners[0], corners[1], corners[2]);
+    batch.triangle(corners[0], corners[2], corners[3]);
   }
 }
 
@@ -177,10 +189,7 @@ function instances(
   castShadow: boolean,
   tinted: boolean,
 ) {
-  // Those in front of the café go first, so the rest can be left out.
-  placements.sort((a, b) => b.position.z - a.position.z);
   const mesh = new InstancedMesh(geometry, material, placements.length);
-  mesh.userData.inFront = placements.filter(({ position }) => position.z > -3).length;
   const matrix = new Matrix4();
   const rotation = new Quaternion();
   placements.forEach((placement, i) => {
@@ -190,6 +199,8 @@ function instances(
   });
   mesh.castShadow = castShadow;
   mesh.receiveShadow = false;
+  mesh.renderOrder = tinted ? DRAWN.leaves : DRAWN.bark;
+  // Of the whole forest, before anything is left out.
   mesh.computeBoundingSphere();
   return mesh;
 }
@@ -321,13 +332,11 @@ function createLeaningTree(materials: Materials) {
     random,
   );
 
-  return [
-    new Mesh(wood.build(), materials.bark),
-    new Mesh(leaves.build(), materials.leaves),
-  ].map((mesh) => {
-    mesh.castShadow = true;
-    return mesh;
-  });
+  const [tree, crown] = [new Mesh(wood.build(), materials.bark), new Mesh(leaves.build(), materials.leaves)];
+  tree.renderOrder = DRAWN.bark;
+  crown.renderOrder = DRAWN.leaves;
+  tree.castShadow = crown.castShadow = true;
+  return [tree, crown];
 }
 
 function createForest(materials: Materials, group: Group) {
@@ -454,19 +463,104 @@ function createFloatingLeaves(materials: Materials) {
   return new Mesh(batch.build(), materials.trim);
 }
 
-/** From inside the café only the plants in front of it can be seen. */
-export function trimVegetation(vegetation: Group, isInside: boolean) {
-  for (const mesh of vegetation.children) {
-    if (mesh instanceof InstancedMesh) {
-      mesh.count = isInside ? mesh.userData.inFront : mesh.instanceMatrix.count;
+/** Turning or walking less than this keeps the plants already chosen. */
+const STEP = 0.4;
+const TURN = Math.cos(0.07);
+
+/** All the plants of one kind, from which the visible ones are chosen. */
+class Patch {
+  private readonly mesh: InstancedMesh;
+  private readonly matrices: Float32Array;
+  private readonly tints: Float32Array | null;
+  /** Centre and radius of each plant. */
+  private readonly spheres: Float32Array;
+  private readonly distances: Float32Array;
+  private readonly chosen: number[] = [];
+
+  constructor(mesh: InstancedMesh) {
+    this.mesh = mesh;
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.instanceColor?.setUsage(DynamicDrawUsage);
+    this.matrices = Float32Array.from(mesh.instanceMatrix.array);
+    this.tints = mesh.instanceColor && Float32Array.from(mesh.instanceColor.array);
+    this.spheres = new Float32Array(mesh.count * 4);
+    this.distances = new Float32Array(mesh.count);
+    mesh.geometry.computeBoundingSphere();
+    const matrix = new Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      const { center, radius } = mesh.geometry.boundingSphere!.clone().applyMatrix4(matrix);
+      this.spheres.set([center.x, center.y, center.z, radius], i * 4);
     }
+  }
+
+  /** Keeps what the camera or the water can show, from near to far. */
+  choose({ planes }: Frustum, eye: Vector3, isInside: boolean) {
+    const { spheres, distances, chosen, mesh } = this;
+    chosen.length = 0;
+    for (let i = 0; i < distances.length; i++) {
+      const [x, y, z, radius] = [spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2], spheres[i * 4 + 3]];
+      // From inside the café only the plants in front of it can be seen.
+      if (isInside && this.matrices[i * 16 + 14] <= -3) continue;
+      const distance = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+      const reach = -radius - STEP - distance * 0.08;
+      let isSeen = true;
+      let isReflected = true;
+      for (const { normal, constant } of planes) {
+        const flat = normal.x * x + normal.z * z + constant;
+        if (flat + normal.y * y < reach) isSeen = false;
+        // The surface of the water is at zero.
+        if (flat - normal.y * y < reach) isReflected = false;
+      }
+      if (!isSeen && !isReflected) continue;
+      distances[i] = distance;
+      chosen.push(i);
+    }
+    chosen.sort((a, b) => distances[a] - distances[b]);
+    mesh.count = chosen.length;
+    this.copy(mesh.instanceMatrix, this.matrices);
+    if (mesh.instanceColor && this.tints) this.copy(mesh.instanceColor, this.tints);
+  }
+
+  private copy(attribute: InstancedBufferAttribute, from: Float32Array) {
+    const { itemSize } = attribute;
+    this.chosen.forEach((plant, i) => {
+      for (let k = 0; k < itemSize; k++) attribute.array[i * itemSize + k] = from[plant * itemSize + k];
+    });
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, this.chosen.length * itemSize);
+    attribute.needsUpdate = true;
   }
 }
 
-export function createVegetation(materials: Materials): Group {
-  const group = new Group();
-  createForest(materials, group);
-  createUndergrowth(materials, group);
-  group.add(...createLeaningTree(materials), createFloatingLeaves(materials));
-  return group;
+export class Vegetation extends Group {
+  private readonly patches: Patch[];
+  private readonly eye = new Vector3(Infinity, 0, 0);
+  private readonly heading = new Vector3();
+  private readonly ahead = new Vector3();
+  private projection = 0;
+  private wasInside = false;
+
+  constructor(materials: Materials) {
+    super();
+    createForest(materials, this);
+    createUndergrowth(materials, this);
+    this.patches = this.children.filter((child) => child instanceof InstancedMesh).map((mesh) => new Patch(mesh));
+    this.add(...createLeaningTree(materials), createFloatingLeaves(materials));
+  }
+
+  /** Leaves out the plants behind the player. The forest surrounds the pond, so they are most of it. */
+  update(camera: Camera, frustum: Frustum, isInside: boolean) {
+    const ahead = camera.getWorldDirection(this.ahead);
+    const projection = camera.projectionMatrix.elements[0] + camera.projectionMatrix.elements[5];
+    const isSame =
+      isInside === this.wasInside && projection === this.projection &&
+      ahead.dot(this.heading) > TURN && camera.position.distanceTo(this.eye) < STEP;
+    if (isSame) return;
+    this.wasInside = isInside;
+    this.projection = projection;
+    this.heading.copy(ahead);
+    this.eye.copy(camera.position);
+    for (const patch of this.patches) patch.choose(frustum, this.eye, isInside);
+  }
 }

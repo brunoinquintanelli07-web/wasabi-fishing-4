@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { CoinIcon, StarIcon } from "@/components/icons";
+import { CoinIcon, SoundIcon, StarIcon } from "@/components/icons";
 import { FishIllustration } from "@/features/scoreboard/FishIllustration";
 import { formatWeight } from "@/features/scoreboard/format";
 import { findBait, findRod, findSpecies, illustrationOf, pictureOf } from "../catalog";
@@ -72,6 +72,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
           <button type="button" className={styles.button} aria-keyshortcuts="P" onClick={() => onToggle("ranking")}>
             Ranking <kbd>P</kbd>
           </button>
+          <MuteButton sounds={session.sounds} />
         </div>
       </div>
 
@@ -135,6 +136,15 @@ const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
   casino: "Girar la rueda",
   dj: "Pedir otro tema",
 };
+
+function MuteButton({ sounds }: { sounds: FishingSession["sounds"] }) {
+  const { isMuted } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
+  return (
+    <button type="button" className={styles.button} aria-keyshortcuts="N" aria-pressed={isMuted} aria-label="Silenciar" onClick={() => sounds.toggleMute()}>
+      <SoundIcon isMuted={isMuted} /> <kbd>N</kbd>
+    </button>
+  );
+}
 
 /** What the player has in front. It is a button, so it also works by touch. */
 function Prompt({ near, session, isDancing, onUse, onSongs }: {

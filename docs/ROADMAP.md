@@ -36,6 +36,8 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Mapa interactivo (M) con jugador, locales y cuatro puntos de pesca con especies favorecidas
 - [x] Radio Wasabi en la punta del muelle, con sonido espacial y canciones propias del juego
 - [x] Establecimientos reutilizables para otros mapas (`src/features/venues/`)
+- [x] Música grabada en archivos, encendida desde el principio, con volumen y silencio (N)
+- [x] Rendimiento: se dibuja solo lo que se ve, con la misma imagen
 
 ### Etapa 2: equipo por componentes y casino
 

@@ -40,7 +40,10 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | Mirar | Mouse o flechas | Arrastrar |
 | Lanzar, clavar y recoger | Clic o Espacio | Botón de acción |
 | Cambiar carnada | Q | Tocar el equipo |
-| Mochila y tienda | T | Tienda |
+| Mochila | E | Mochila |
+| Mapa | M | Mapa |
+| Usar un mostrador o la radio | F | Botón que aparece al acercarse |
+| Silenciar | N | Parlante |
 | Ranking e historial | P | Ranking |
 
 ## Estado

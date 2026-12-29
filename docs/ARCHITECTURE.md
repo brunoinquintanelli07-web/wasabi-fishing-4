@@ -32,6 +32,8 @@
 - Cada escenario tiene su carpeta en `src/features/scenes/<id>/` y se carga bajo demanda desde `SceneView`.
 - Todo se genera por código: no hay modelos ni imágenes que descargar. `layout.ts` reúne las medidas, en metros, y la cámara.
 - El agua (`PondWater`) redibuja el reflejo cada dos cuadros si la cámara se mueve y cada tres si no. Las sombras se calculan una vez, porque los objetos no se mueven. Si algo que proyecta sombra empieza a moverse, hay que cambiarlo en `world.ts`.
+- `Vegetation` deja afuera las plantas que no ven ni la cámara ni el reflejo del agua, y ordena el resto de cerca a lejos. El primer cuadro las dibuja todas, porque de él salen las sombras.
+- El orden de dibujo (`renderOrder`) pone después lo más caro: troncos, hojas, interior, agua y cielo. Así la placa de video saltea los píxeles que ya están tapados.
 - `layout.ts` no importa Three.js: el servidor lo usa para comprobar desde dónde y hacia dónde se lanza.
 - Cada escenario entrega una `SceneDefinition` a `Game`, que aporta cámara, controles, caña, HUD y paneles.
 - Los elementos sin referencia fotográfica se modelan como provisionales, en componentes separados y fáciles de reemplazar.
@@ -43,13 +45,16 @@
 - `VENUES` dice dónde responde la tecla F y qué abre. `FishingSession.use()` decide la acción.
 - Las luces de adentro no son luces de Three.js. `LampLighting` las agrega solo a los materiales del interior, así el bosque no las calcula. Admite 16; cada una ilumina solo su habitación.
 - La única puerta separa los dos lados: `world.ts` dibuja solo el que se ve. `facesDoor` e `isIndoors` lo deciden.
+- Dentro del café, `Rooms` (`openings.ts`) dibuja solo lo que se alcanza a ver a través de cada abertura. Un objeto que se mueve necesita margen: es el último dato de `install` en `interior.ts`.
 - `Figure` crea personas con esqueleto. Las de la misma contextura comparten el cuerpo; la ropa se recorta en el shader.
 - `Stage` compila los shaders en paralelo (`World.prepare`) antes de mostrar la escena.
 - `FISHING_SPOTS` marca los rincones de la laguna. El servidor multiplica ahí la probabilidad de sus especies.
 
 ## Música
 
-- `src/features/audio/composer.ts` compone y sintetiza las canciones de la radio y del boliche. Son originales del juego.
+- Las canciones de la radio y del boliche son originales del juego. Están grabadas en `public/musica/` y listadas en `src/features/audio/songs.ts`.
+- `scripts/songs/` las compone y las graba: `render.ts` necesita Chrome, ffmpeg y `playwright-core`. Sintetizarlas en el navegador del jugador lo dejaba sin memoria.
+- `SoundSystem` arranca con la primera tecla o clic, porque los navegadores no permiten sonido antes. La radio empieza encendida. El volumen y el silencio (N) quedan guardados en el navegador.
 - Cada jugador puede agregar canciones de su computadora. Quedan en su navegador (IndexedDB): no se suben al servidor ni al repositorio.
 - No agregar al repositorio música de otros autores sin su autorización.
 

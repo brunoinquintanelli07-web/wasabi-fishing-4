@@ -104,6 +104,8 @@ export class Controls {
       this.toggle(() => this.session.openPanel(PANELS[event.code]));
     } else if (event.code === "KeyF" && (panel === null || !(panel in FREE))) {
       this.toggle(() => (panel ? this.session.openPanel(null) : this.session.use()));
+    } else if (event.code === "KeyN") {
+      this.session.sounds.toggleMute();
     } else if (event.code === "KeyR" && this.session.getView().near === "radio") {
       this.toggle(() => this.session.openPanel("radio"));
     } else if (panel) {

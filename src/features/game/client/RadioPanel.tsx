@@ -6,7 +6,7 @@ import styles from "./RadioPanel.module.css";
 
 /** Songs of Radio Wasabi, plus those that the player adds from their computer. */
 export function RadioPanel({ sounds }: { sounds: SoundSystem }) {
-  const { isOn, current, tracks } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
+  const { isOn, current, tracks, volume, isMuted } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
   const [error, setError] = useState("");
 
   const add = async (files: File[]) => {
@@ -27,6 +27,13 @@ export function RadioPanel({ sounds }: { sounds: SoundSystem }) {
       <button type="button" className={buttons.button} aria-pressed={isOn} onClick={() => sounds.toggleRadio()}>
         {isOn ? "Apagar" : "Encender"}
       </button>
+      <label className={styles.volume}>
+        Volumen
+        <input
+          type="range" min={0} max={1} step={0.05} value={isMuted ? 0 : volume}
+          onChange={(event) => sounds.setVolume(Number(event.target.value))}
+        />
+      </label>
       <ul className={styles.list}>
         {tracks.map(({ id, title, isOwn }) => (
           <li key={id} aria-current={(isOn && id === current) || undefined}>

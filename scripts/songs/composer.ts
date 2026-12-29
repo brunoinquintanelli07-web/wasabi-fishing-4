@@ -1,6 +1,7 @@
 /**
- * Original songs of the game, written as notes and rendered in the browser. No
- * recordings are downloaded, so there are no rights to clear.
+ * Original songs of the game, written as notes. Playing thousands of notes at
+ * once is too much for the browser of a player, so `render.ts` records them to
+ * public/musica and the game only plays those files.
  */
 export interface Song {
   id: string;
@@ -27,13 +28,7 @@ class Band {
     this.context = context;
     this.beat = 60 / song.bpm;
     this.beats = song.bars * 4;
-    const glue = context.createDynamicsCompressor();
-    glue.threshold.value = -16;
-    glue.ratio.value = 3;
-    const volume = context.createGain();
-    volume.gain.value = 0.85;
-    glue.connect(volume).connect(context.destination);
-    this.out = glue;
+    this.out = context.destination;
 
     this.noise = context.createBuffer(1, RATE, RATE);
     const samples = this.noise.getChannelData(0);
@@ -47,7 +42,7 @@ class Band {
     reverb.buffer = echo;
     const wet = context.createGain();
     wet.gain.value = 0.22;
-    wet.connect(reverb).connect(glue);
+    wet.connect(reverb).connect(this.out);
     this.room = wet;
   }
 
@@ -303,13 +298,40 @@ const ANZUELO: Song = {
   },
 };
 
-export const RADIO_SONGS: Song[] = [TARDE, CANDOMBE, LOFI];
-export const CLUB_SONGS: Song[] = [DORADOS, ANZUELO];
+/** The club plays its songs in a loop, so their end continues at the beginning. */
+export const SONGS: (Song & { isLoop?: boolean })[] = [
+  TARDE, CANDOMBE, LOFI, { ...DORADOS, isLoop: true }, { ...ANZUELO, isLoop: true },
+];
 
-/** Renders a song in the audio thread, much faster than it sounds. */
-export function renderSong(song: Song): Promise<AudioBuffer> {
+const BARS_AT_ONCE = 2;
+/** Longer than any note with its echo. */
+const TAIL = 10;
+
+/** Renders a few bars at a time: all the notes together would take minutes. */
+export async function renderSong(song: Song & { isLoop?: boolean }): Promise<Float32Array> {
   const seconds = (song.bars * 4 * 60) / song.bpm;
-  const context = new OfflineAudioContext(1, Math.ceil(seconds * RATE), RATE);
-  song.play(new Band(context, song));
-  return context.startRendering();
+  const mix = new Float32Array(Math.ceil((seconds + (song.isLoop ? 0 : 3)) * RATE));
+  for (let bar = 0; bar < song.bars; bar += BARS_AT_ONCE) {
+    const [from, to] = [bar * 4, (bar + BARS_AT_ONCE) * 4];
+    const length = ((to - from) * 60) / song.bpm + TAIL;
+    const context = new OfflineAudioContext(1, Math.ceil(length * RATE), RATE);
+    // Every instrument takes the beat first: those of other bars stay silent.
+    const band = new Proxy(new Band(context, song), {
+      get(target, name) {
+        const value = Reflect.get(target, name);
+        if (typeof value !== "function") return value;
+        return (at: number, ...rest: unknown[]) => {
+          if (at >= from && at < to) value.call(target, at - from, ...rest);
+        };
+      },
+    });
+    song.play(band);
+    const part = (await context.startRendering()).getChannelData(0);
+    const start = Math.round((from * 60 * RATE) / song.bpm);
+    for (let i = 0; i < part.length; i++) {
+      if (song.isLoop) mix[(start + i) % mix.length] += part[i];
+      else if (start + i < mix.length) mix[start + i] += part[i];
+    }
+  }
+  return mix;
 }

@@ -88,6 +88,11 @@ export class LampLighting {
             if (any(lessThan(vLampWorld, lampMin[i])) || any(greaterThan(vLampWorld, lampMax[i]))) continue;
             vec3 toLamp = lampPosition[i] - vLampWorld;
             float away = length(toLamp);
+            // Lamps that add nothing here: too far or behind the surface.
+            if (away >= lampReach[i]) continue;
+            #ifndef USE_CLEARCOAT
+              if (dot(worldNormal, toLamp) <= 0.0) continue;
+            #endif
             float fade = 1.0 - smoothstep(lampReach[i] * 0.4, lampReach[i], away);
             directLight.color = lampColor[i] * fade * open / (0.35 + away * away);
             directLight.direction = normalize((viewMatrix * vec4(toLamp / away, 0.0)).xyz);

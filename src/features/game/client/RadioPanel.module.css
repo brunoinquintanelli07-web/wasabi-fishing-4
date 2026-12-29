@@ -116,3 +116,17 @@
 .note {
   margin-top: 0.75rem;
 }
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  margin-top: 1rem;
+  font-weight: 700;
+}
+
+.volume input {
+  flex: 1;
+  min-height: 2rem;
+  accent-color: var(--salmon-edge);
+}

@@ -17,6 +17,7 @@ import {
 } from "three";
 import { LampLighting, type Lamp } from "@/components/three/lamps";
 import { createRandom, fbm } from "@/components/three/noise";
+import { Rooms } from "@/components/three/openings";
 import { canvasTexture, createCanvas } from "@/components/three/textures";
 import { SPECIES, illustrationOf } from "@/features/game/catalog";
 import { createFish } from "@/features/game/client/fishModel";
@@ -168,7 +169,7 @@ function createFire() {
 
 export interface Interior {
   root: Group;
-  update: (time: number, delta: number) => void;
+  update: (time: number, delta: number, frustum: Frustum, eye: Vector3, isInside: boolean) => void;
   spinWheel: (section: number, seconds: number) => void;
   /** Whether the only door is in view. */
   isDoorSeen: (frustum: Frustum) => boolean;
@@ -512,7 +513,21 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   lamp(pieces.pendant([0.4, 2.62, -8.4], ceilingHeight(-8.4), "#3a2f28"), "#ffc78c", 15, 11, hallBox);
   const firelight = lamp(new Vector3(10.1, floor + 0.8, hearthZ), "#ff8a45", 9, 9, hallBox);
 
-  // Light that comes out through the door
+  pieces.finish(root, materials);
+
+  // --- What can be seen from each place ---------------------------------------------
+  const opening = (left: number, right: number, back: number, front: number, height: number) =>
+    new Box3(new Vector3(left, floor, back), new Vector3(right, floor + height, front));
+  const roomBox = ({ left, right, back, front }: Rect) =>
+    new Box3(new Vector3(left, -2, back), new Vector3(right, 8, front));
+  const doorway = opening(door.from, door.to, -5.4, -4.9, door.height);
+  const rooms = new Rooms(doorway, [
+    { box: roomBox(casino), opening: opening(casinoDoor.from, casinoDoor.to, casino.back - 0.15, casino.back + 0.15, casinoDoor.height) },
+    { box: roomBox(club), opening: opening(club.right, hall.left, clubDoor.from, clubDoor.to, clubDoor.height) },
+  ]);
+  rooms.add(root);
+
+  // Light that comes out through the door. It is outside, so it belongs to no room.
   const spill = new Mesh(
     new PlaneGeometry(1.9, 2.6),
     new ShaderMaterial({
@@ -527,21 +542,21 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
 
   // --- Establishments ---------------------------------------------------------------
   const venues: VenueModel[] = [];
-  const install = (venue: VenueModel, room: Box3, place: { x: number; z: number; flipped?: boolean }) => {
+  const install = (venue: VenueModel, room: Box3, place: { x: number; z: number; flipped?: boolean }, sway: number) => {
     venues.push(venue);
     root.add(installVenue(venue, lighting, room, { ...place, y: floor }));
+    rooms.add(venue.root, sway);
   };
   const overCounter = ceilingHeight(-13) - floor;
-  install(createFishmonger(materials, overCounter), hallBox, VENUE_PLACES.fishmonger);
-  install(createTackleShop(materials, overCounter), hallBox, VENUE_PLACES.tackle);
+  install(createFishmonger(materials, overCounter), hallBox, VENUE_PLACES.fishmonger, 0.6);
+  install(createTackleShop(materials, overCounter), hallBox, VENUE_PLACES.tackle, 0.6);
   const casinoModel = createCasino(materials, ceilingHeight(-5.25) - floor);
-  install(casinoModel, inBox(casino), VENUE_PLACES.casino);
-  install(createClub(materials, ceilingHeight(-15.7) - floor, music), inBox(club), VENUE_PLACES.club);
+  install(casinoModel, inBox(casino), VENUE_PLACES.casino, 0.6);
+  // Its beams of light sweep the dance floor.
+  install(createClub(materials, ceilingHeight(-15.7) - floor, music), inBox(club), VENUE_PLACES.club, 2.5);
 
-  pieces.finish(root, materials);
   lighting.update();
 
-  const doorway = new Box3(new Vector3(door.from, floor, -5.4), new Vector3(door.to, floor + door.height, -4.9));
   const flicker = (seconds: number, it: Lamp) => {
     it.intensity = 10 + Math.sin(seconds * 9.1) * 0.9 + Math.sin(seconds * 14.7) * 0.7 + Math.sin(seconds * 3.3) * 0.7;
   };
@@ -549,7 +564,8 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
     root,
     spinWheel: casinoModel.spin,
     isDoorSeen: (frustum) => frustum.intersectsBox(doorway),
-    update(seconds, delta) {
+    update(seconds, delta, frustum, eye, isInside) {
+      rooms.update(frustum, eye, isInside);
       fire.uniforms.time.value = seconds;
       flicker(seconds, firelight);
       for (const venue of venues) venue.update?.(seconds, delta);

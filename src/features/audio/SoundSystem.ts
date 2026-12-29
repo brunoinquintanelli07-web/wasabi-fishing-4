@@ -1,5 +1,5 @@
-import { CLUB_SONGS, RADIO_SONGS, renderSong, type Song } from "./composer";
 import { listOwnSongs, type OwnSong } from "./library";
+import { CLUB_SONGS, fetchSong, RADIO_SONGS, type Song } from "./songs";
 
 interface Position {
   x: number;
@@ -9,6 +9,9 @@ interface Position {
 
 export interface RadioView {
   isOn: boolean;
+  /** 0..1, for everything that sounds. */
+  volume: number;
+  isMuted: boolean;
   /** Song that sounds or that will sound. */
   current: string;
   tracks: { id: string; title: string; isOwn: boolean }[];
@@ -17,6 +20,33 @@ export interface RadioView {
 type Track = { id: string; title: string } & ({ song: Song } | { own: OwnSong });
 
 const songTrack = (song: Song): Track => ({ id: song.id, title: song.title, song });
+
+const VOLUME_KEY = "wasabi-volume";
+const DEFAULT_VOLUME = 0.8;
+
+/** What the player left the last time. Private windows may refuse the storage. */
+function loadVolume(): Pick<RadioView, "volume" | "isMuted"> {
+  try {
+    const { volume, isMuted } = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? "{}");
+    return { volume: volume >= 0 && volume <= 1 ? volume : DEFAULT_VOLUME, isMuted: isMuted === true };
+  } catch {
+    return { volume: DEFAULT_VOLUME, isMuted: false };
+  }
+}
+
+/** Puts the ears where the player is. Firefox only has the old methods. */
+function moveListener(listener: AudioListener, { x, y, z }: Position, heading: Position) {
+  if (!listener.positionX) {
+    listener.setPosition(x, y, z);
+    listener.setOrientation(heading.x, 0, heading.z, 0, 1, 0);
+    return;
+  }
+  listener.positionX.value = x;
+  listener.positionY.value = y;
+  listener.positionZ.value = z;
+  listener.forwardX.value = heading.x;
+  listener.forwardZ.value = heading.z;
+}
 
 /** One source of music somewhere in the scene. */
 class Speaker {
@@ -28,26 +58,30 @@ class Speaker {
   private turn = 0;
   startedAt = 0;
 
-  constructor(context: AudioContext, { x, y, z }: Position, reach: number) {
+  constructor(context: AudioContext, output: AudioNode, { x, y, z }: Position, reach: number) {
     this.context = context;
     this.tone = context.createBiquadFilter();
     this.tone.type = "lowpass";
     this.volume = context.createGain();
     const panner = new PannerNode(context, {
-      panningModel: "HRTF", distanceModel: "inverse", refDistance: reach, rolloffFactor: 1.6,
+      panningModel: "HRTF", distanceModel: "inverse", refDistance: reach, rolloffFactor: 1,
       positionX: x, positionY: y, positionZ: z,
     });
-    this.tone.connect(this.volume).connect(panner).connect(context.destination);
+    this.tone.connect(this.volume).connect(panner).connect(output);
   }
 
-  async play(load: () => Promise<AudioBuffer>, options: { loop?: boolean; onEnd?: () => void } = {}) {
+  async play(load: () => Promise<AudioBuffer>, options: { loopSeconds?: number; onEnd?: () => void } = {}) {
     const turn = ++this.turn;
     const buffer = await load();
     if (turn !== this.turn) return;
     this.halt();
     const source = this.context.createBufferSource();
     source.buffer = buffer;
-    source.loop = Boolean(options.loop);
+    if (options.loopSeconds) {
+      source.loop = true;
+      // Files may end with a little silence.
+      source.loopEnd = Math.min(options.loopSeconds, buffer.duration);
+    }
     source.onended = () => {
       if (turn === this.turn) options.onEnd?.();
     };
@@ -84,10 +118,13 @@ export class SoundSystem {
   readonly music = { beat: 0, level: 0.6 };
   private readonly places: SoundPlaces;
   private context: AudioContext | null = null;
+  private master: GainNode | null = null;
   private radio: Speaker | null = null;
   private club: Speaker | null = null;
   private clubSong = 0;
   private isClubOn = false;
+  /** Songs that failed one after the other. */
+  private failures = 0;
   private readonly events = new AbortController();
   private listeners = new Set<() => void>();
   private tracks: Track[] = RADIO_SONGS.map(songTrack);
@@ -95,11 +132,13 @@ export class SoundSystem {
 
   constructor(places: SoundPlaces) {
     this.places = places;
-    this.view = { isOn: false, current: this.tracks[0].id, tracks: this.titles() };
+    this.view = { isOn: true, ...loadVolume(), current: this.tracks[0].id, tracks: this.titles() };
     // Browsers only allow sound after the player does something.
     const options = { signal: this.events.signal };
-    window.addEventListener("keydown", this.wake, options);
-    window.addEventListener("pointerdown", this.wake, options);
+    // Touch screens only count it when the finger leaves.
+    for (const event of ["keydown", "pointerdown", "pointerup", "click"]) {
+      window.addEventListener(event, this.wake, options);
+    }
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.context?.suspend();
       else void this.context?.resume();
@@ -138,13 +177,38 @@ export class SoundSystem {
   private wake = () => {
     if (!this.context) {
       this.context = new AudioContext();
-      this.radio = new Speaker(this.context, this.places.radio, 2.4);
+      this.master = this.context.createGain();
+      this.master.connect(this.context.destination);
+      this.applyVolume();
+      this.radio = new Speaker(this.context, this.master, this.places.radio, 5);
       this.radio.tone.frequency.value = 5200;
-      this.club = new Speaker(this.context, this.places.club, 4);
+      this.club = new Speaker(this.context, this.master, this.places.club, 4);
       if (this.view.isOn) this.playRadio();
     }
-    if (this.context.state === "suspended") void this.context.resume();
+    if (this.context.state !== "running") void this.context.resume();
   };
+
+  // --- Volume -----------------------------------------------------------------
+
+  setVolume(volume: number) {
+    this.set({ volume, isMuted: false });
+    this.applyVolume();
+  }
+
+  toggleMute() {
+    this.set({ isMuted: !this.view.isMuted });
+    this.applyVolume();
+  }
+
+  private applyVolume() {
+    const { volume, isMuted } = this.view;
+    if (this.context) this.master?.gain.setTargetAtTime(isMuted ? 0 : volume, this.context.currentTime, 0.03);
+    try {
+      localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, isMuted }));
+    } catch {
+      // It is only kept until the page is closed.
+    }
+  }
 
   // --- Radio ------------------------------------------------------------------
 
@@ -163,19 +227,24 @@ export class SoundSystem {
     const { context, radio } = this;
     const track = this.tracks.find(({ id }) => id === this.view.current);
     if (!context || !radio || !track) return;
-    const load = async () =>
-      "song" in track ? renderSong(track.song) : context.decodeAudioData(await track.own.file.arrayBuffer());
+    const load = async () => {
+      const data = await ("song" in track ? fetchSong(track.song) : track.own.file.arrayBuffer());
+      const buffer = await context.decodeAudioData(data);
+      this.failures = 0;
+      return buffer;
+    };
     radio.play(load, { onEnd: this.nextTrack }).catch((error) => {
       console.error(error);
-      this.nextTrack();
+      // Without a connection every song fails: the radio must not try forever.
+      if (++this.failures < this.tracks.length) this.nextTrack();
+      else this.toggleRadio();
     });
   }
 
   nextTrack = () => {
     const index = this.tracks.findIndex(({ id }) => id === this.view.current);
     const next = this.tracks[(index + 1) % this.tracks.length];
-    // A damaged file must not leave the radio trying forever.
-    if (next.id !== this.view.current) this.choose(next.id);
+    this.choose(next.id);
   };
 
   // --- Club -------------------------------------------------------------------
@@ -191,8 +260,11 @@ export class SoundSystem {
 
   private playClub() {
     const song = CLUB_SONGS[this.clubSong];
+    const { context, club } = this;
+    if (!context || !club) return;
     this.isClubOn = true;
-    this.club?.play(() => renderSong(song), { loop: true }).catch(console.error);
+    const load = async () => context.decodeAudioData(await fetchSong(song));
+    club.play(load, { loopSeconds: (song.bars * 4 * 60) / song.bpm }).catch(console.error);
   }
 
   /** Called on every frame with the ears of the player. */
@@ -204,22 +276,18 @@ export class SoundSystem {
       return;
     }
     const { listener, currentTime } = context;
-    listener.positionX.value = position.x;
-    listener.positionY.value = position.y + 1.6;
-    listener.positionZ.value = position.z;
-    listener.forwardX.value = heading.x;
-    listener.forwardZ.value = heading.z;
+    moveListener(listener, { x: position.x, y: position.y + 1.6, z: position.z }, heading);
 
     const isIndoors = places.isIndoors(position.x, position.z);
     const isInClub = places.isInClub(position.x, position.z);
-    // The song is only composed when somebody comes in.
+    // The song is only downloaded when somebody comes in.
     if (isIndoors && !this.isClubOn) this.playClub();
     // Walls keep the bass and take the rest.
     const soften = (param: AudioParam, value: number) => param.setTargetAtTime(value, currentTime, 0.12);
     soften(club.tone.frequency, isInClub ? 18000 : 420);
     soften(club.volume.gain, isInClub ? 0.75 : isIndoors ? 0.5 : 0.12);
     soften(radio.tone.frequency, isIndoors ? 500 : 5200);
-    soften(radio.volume.gain, isIndoors ? 0.25 : 0.9);
+    soften(radio.volume.gain, isIndoors ? 0.3 : 0.9);
     music.beat = club.startedAt ? ((currentTime - club.startedAt) * bpm) / 60 : (seconds * bpm) / 60;
     music.level = club.startedAt ? 1 : 0.6;
   }

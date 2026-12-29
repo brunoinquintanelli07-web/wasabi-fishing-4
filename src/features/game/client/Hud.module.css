@@ -402,9 +402,18 @@
   }
 
   .wallet {
-    order: 3;
     gap: 1rem;
     margin-left: auto;
+  }
+
+  .buttons {
+    justify-content: flex-end;
+    gap: 0.375rem;
+    width: 100%;
+  }
+
+  .buttons .button {
+    padding: 0 0.75rem;
   }
 
   .caught {
@@ -418,7 +427,7 @@
   }
 }
 
-/* On an upright phone the wallet already fills the second row. */
+/* On an upright phone the buttons already fill the second row. */
 @media (pointer: coarse) and (max-width: 34rem) {
   .gear {
     top: calc(var(--edge) + 6.5rem);

@@ -21,7 +21,7 @@ import { createMaterials } from "./materials";
 import { createFishingSpots } from "./spots";
 import { SUN } from "./sun";
 import { createTerrain } from "./terrain";
-import { createVegetation, trimVegetation } from "./vegetation";
+import { Vegetation } from "./vegetation";
 
 function createSun(): DirectionalLight {
   const sun = new DirectionalLight("#ffd7a3", 4);
@@ -55,6 +55,10 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
     resolution: 1024,
   });
   water.position.set(4, 0, 12);
+  // Each pixel of these two costs more than most, so they go after what covers them.
+  water.renderOrder = 3;
+  const sky = createSky(SUN);
+  sky.renderOrder = 4;
 
   // The lights stay visible indoors: removing one would rebuild every shader.
   root.add(
@@ -62,9 +66,9 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
     createSun(),
   );
   const outdoors = new Group();
-  const vegetation = createVegetation(materials);
+  const vegetation = new Vegetation(materials);
   outdoors.add(
-    createSky(SUN),
+    sky,
     createTerrain(),
     createBuilding(materials),
     createDock(materials),
@@ -113,10 +117,11 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
       const { x, z } = camera.position;
       const isInside = isIndoors(x, z);
       const isDoorSeen = facesDoor(x, z) && interior.isDoorSeen(frustum);
-      trimVegetation(vegetation, isInside);
+      // The first frame has them all, because it draws the shadows.
+      if (!renderer.shadowMap.needsUpdate) vegetation.update(camera, frustum, isInside);
       outdoors.visible = !isInside || isDoorSeen;
       interior.root.visible = isInside || isDoorSeen;
-      if (interior.root.visible) interior.update(seconds, delta);
+      if (interior.root.visible) interior.update(seconds, delta, frustum, camera.position, isInside);
     },
     setRadio: radio.setOn,
     spinWheel: interior.spinWheel,
