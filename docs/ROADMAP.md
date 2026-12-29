@@ -27,4 +27,4 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [ ] Probar en teléfonos reales
 - [ ] Ajustar precios y dificultad con partidas reales
 - [ ] Sonido
-- [ ] Casa del Río de Wasabi y Hotel Nirvana (pendientes a propósito)
+- [ ] Casa del Río de Wasabi y Casa de Lulú (pendientes a propósito)
