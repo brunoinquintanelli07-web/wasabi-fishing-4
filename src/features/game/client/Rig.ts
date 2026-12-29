@@ -67,6 +67,8 @@ export class Rig {
   private crank = 0;
   private nextSplash = 0;
   private walked = 0;
+  /** 1 when the rod is put away, inside a building. */
+  private stowed = 0;
 
   private readonly session: FishingSession;
   private readonly splash: (x: number, z: number, strength: number) => void;
@@ -162,6 +164,8 @@ export class Rig {
 
     // Breathing, steps, and the shake of a line about to snap
     this.walked += speed * delta * 5.4;
+    this.stowed = damp(this.stowed, session.getView().isIndoors ? 1 : 0, 6, delta);
+    this.hands.visible = this.water.visible = this.stowed < 0.9;
     const breath = Math.sin(this.time.value * 1.5) * 0.0025;
     const step = Math.min(1, speed / 2);
     const strain =
@@ -170,7 +174,7 @@ export class Rig {
     const { root } = this.rod;
     root.position.set(
       pose.x + Math.sin(this.walked) * 0.006 * step + shake,
-      pose.y + breath - Math.abs(Math.cos(this.walked)) * 0.008 * step + shake,
+      pose.y - this.stowed * 0.75 + breath - Math.abs(Math.cos(this.walked)) * 0.008 * step + shake,
       pose.z,
     );
     root.rotation.set(degToRad(pose.lift - 90 + shake * 60), degToRad(pose.turn), degToRad(-4));

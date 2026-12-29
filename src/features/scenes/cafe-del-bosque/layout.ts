@@ -1,4 +1,15 @@
 import { fbm, smoothstep } from "../../../components/three/noise.ts";
+import type { FishingSpot } from "../../game/types.ts";
+import {
+  CASINO,
+  CLUB,
+  FISHMONGER,
+  placeVenue,
+  TACKLE_SHOP,
+  type PlacedVenue,
+  type Rect,
+  type Venue,
+} from "../../venues/plans.ts";
 
 /**
  * Measures of the place. No Three.js here: the server uses this file to check
@@ -24,26 +35,111 @@ export const DOCK = {
   platform: { left: 5.35, right: 9.7, end: 16.4, height: 0.62 },
 } as const;
 
-type Rect = { left: number; right: number; back: number; front: number };
-
 /**
- * Where the player's centre can be. Rectangles are already inset from edges,
- * walls and posts, and overlap wherever one leads to the next.
+ * Inside of the café. The floor continues the one of the right bay, whose back
+ * wall has the only door. Each room is given by the faces of its walls.
  */
-export const WALKABLE: (Rect & { height: number })[] = [
-  // Right bay of the café
-  { left: 5.2, right: 7.3, back: -4.55, front: 0.1, height: DOCK.height - 0.02 },
+export const INTERIOR = {
+  floor: DOCK.height - 0.02,
+  hall: { left: -4.05, right: 11.1, back: -15.7, front: -5.25 },
+  /** Corner with the fireplace, open to the hall. */
+  nook: { left: 8, right: 11.1, back: -5.25, front: -0.75 },
+  /** Behind the wall with the sign. */
+  casino: { left: -4.6, right: 4.55, back: -5.25, front: -0.35 },
+  club: { left: -10.15, right: -4.35, back: -15.7, front: -5.25 },
+  /** Openings: `from` and `to` along the wall, and height over the floor. */
+  door: { from: 5.5, to: 7, height: 2.08 },
+  casinoDoor: { from: -2.3, to: 2.3, height: 2.6 },
+  clubDoor: { from: -9.55, to: -7.95, height: 2.2 },
+} as const;
+
+/** The roof of the wings goes down towards the back. */
+export const ceilingHeight = (z: number) => 3.98 + (z + 5.25) * 0.045;
+
+export const VENUE_PLACES = {
+  fishmonger: { plan: FISHMONGER, x: -1, z: -12.2 },
+  tackle: { plan: TACKLE_SHOP, x: 7.3, z: -12.2 },
+  casino: { plan: CASINO, x: 0, z: -5.25, flipped: true },
+  club: { plan: CLUB, x: -7.25, z: -10.45 },
+} satisfies Record<string, PlacedVenue>;
+
+const PLACED = Object.values(VENUE_PLACES).map(placeVenue);
+
+/** Radio on a crate at the end of the dock. */
+export const RADIO = { x: 9.16, z: 15.35 } as const;
+
+export const VENUES: Venue[] = [
+  ...PLACED.flatMap(({ uses }) => uses),
+  { kind: "radio", x: RADIO.x, z: RADIO.z, radius: 1.5 },
+];
+
+/** Furniture of the hall that does not belong to an establishment. */
+export const FURNITURE = {
+  /** Between both shops. */
+  barrels: { left: 1.9, right: 3.7, back: -15.7, front: -13.6 },
+  coffeeBar: { left: 2.75, right: 4.9, back: -6.35, front: -5.25 },
+  fireplace: { left: 10.35, right: 11.1, back: -3.95, front: -2.05 },
+  tables: [
+    { x: 9.4, z: -8.6, radius: 0.85 },
+    { x: 0.4, z: -8.7, radius: 0.85 },
+  ],
+  armchairs: [
+    { x: 9, z: -1.5, radius: 0.45 },
+    { x: 9, z: -4.6, radius: 0.45 },
+  ],
+} as const;
+
+/** The dock over the water, where players can cast. */
+const DOCK_AREAS: (Rect & { height: number })[] = [
   // Walkway
   { left: 5.65, right: 7.1, back: 0, front: 13.4, height: DOCK.height },
   // Platform
   { left: 5.65, right: 9.4, back: 13.3, front: 16.1, height: DOCK.platform.height },
 ];
 
-/** Things standing on the platform, as circles that block the way. */
+const indoors = (area: Rect) => ({ ...area, height: INTERIOR.floor });
+const inset = ({ left, right, back, front }: Rect) =>
+  indoors({ left: left + 0.3, right: right - 0.3, back: back + 0.3, front: front - 0.3 });
+
+/**
+ * Where the player's centre can be. Rectangles are already inset from edges,
+ * walls and posts, and overlap wherever one leads to the next.
+ */
+export const WALKABLE: (Rect & { height: number })[] = [
+  ...DOCK_AREAS,
+  // Right bay of the café and its door
+  indoors({ left: 5.2, right: 7.3, back: -4.6, front: 0.1 }),
+  indoors({ left: 5.8, right: 6.7, back: -5.7, front: -4.5 }),
+  inset(INTERIOR.hall),
+  { ...inset(INTERIOR.nook), back: -5.7 },
+  inset(INTERIOR.casino),
+  indoors({ left: -2, right: 2, back: -5.7, front: -4.8 }),
+  inset(INTERIOR.club),
+  indoors({ left: -4.8, right: -3.6, back: -9.25, front: -8.25 }),
+];
+
+/** Round things that block the way. */
 export const OBSTACLES = [
   { x: 9.12, z: 13.62, radius: 0.55 },
   { x: 9.22, z: 14.45, radius: 0.42 },
+  { ...RADIO, radius: 0.5 },
 ];
+
+const CIRCLES = [
+  ...OBSTACLES,
+  ...FURNITURE.tables,
+  ...FURNITURE.armchairs,
+  ...PLACED.flatMap(({ people }) => people),
+];
+
+/** Rectangular furniture. */
+export const BLOCKS: Rect[] = [
+  FURNITURE.barrels,
+  FURNITURE.coffeeBar,
+  FURNITURE.fireplace,
+  ...PLACED.flatMap(({ blocks }) => blocks),
+];
+const SHOULDER = 0.25;
 
 export const SPAWN = { x: 6.9, z: 15.4, lookAt: [-3.2, 1.9, 0] } as const;
 
@@ -54,7 +150,8 @@ const inside = (rect: Rect, x: number, z: number, margin = 0) =>
 export function canStand(x: number, z: number): boolean {
   return (
     WALKABLE.some((rect) => inside(rect, x, z)) &&
-    !OBSTACLES.some((it) => Math.hypot(x - it.x, z - it.z) < it.radius)
+    !BLOCKS.some((rect) => inside(rect, x, z, SHOULDER)) &&
+    !CIRCLES.some((it) => Math.hypot(x - it.x, z - it.z) < it.radius)
   );
 }
 
@@ -65,10 +162,54 @@ export function floorHeight(x: number, z: number): number {
   return heights.length ? Math.max(...heights) : DOCK.height;
 }
 
+/** Past the door, under the roof. The right bay is still outside. */
+export const isIndoors = (x: number, z: number) => z < -4.9 || (z < 0 && (x < 4.9 || x > 7.7));
+
+/** Whether someone there could see the only door, or see through it. */
+export function facesDoor(x: number, z: number): boolean {
+  const { door, clubDoor, hall } = INTERIOR;
+  if (!isIndoors(x, z)) return true;
+  // The casino and the corner of the fireplace are beside its wall.
+  if (z > hall.front) return false;
+  if (x > hall.left) return true;
+  // From the club, only through its own opening.
+  return [door.from, door.to].some((edge) => {
+    const crossing = z + ((hall.front - z) * (hall.left - x)) / (edge - x);
+    return crossing > clubDoor.from && crossing < clubDoor.to;
+  });
+}
+
 /** On the dock itself, not inside the café. */
 export function isOnDock(x: number, z: number, margin = 0): boolean {
-  return z > 0.3 && WALKABLE.slice(1).some((rect) => inside(rect, x, z, margin));
+  return z > 0.3 && DOCK_AREAS.some((rect) => inside(rect, x, z, margin));
 }
+
+/** Corners of the pond with their own fish. They can be seen on the water. */
+export const FISHING_SPOTS: FishingSpot[] = [
+  {
+    id: "camalotes", name: "Los Camalotes", x: -1.2, z: 9, radius: 2.6,
+    description: "Hojas flotantes con sombra. Ahí comen las chicas y acecha la tararira.",
+    favours: ["mojarra", "castaneta", "tararira"],
+  },
+  {
+    id: "tronco", name: "El Tronco Hundido", x: 13.4, z: 8.6, radius: 2.4,
+    description: "Un árbol caído. Debajo viven los bagres y la vieja de agua.",
+    favours: ["bagre-amarillo", "bagre-negro", "vieja-de-agua"],
+  },
+  {
+    id: "juncal", name: "El Juncal", x: 17.4, z: 18, radius: 2.8,
+    description: "Juncos en agua limpia. Pasan bogas y pejerreyes.",
+    favours: ["boga", "pejerrey"],
+  },
+  {
+    id: "pozo", name: "El Pozo", x: 3.6, z: 30.4, radius: 3.2,
+    description: "Lo más hondo de la laguna. Hay que tirar lejos: dorados y surubíes.",
+    favours: ["dorado", "surubi"],
+  },
+];
+
+export const spotAt = (x: number, z: number): FishingSpot | undefined =>
+  FISHING_SPOTS.find((spot) => Math.hypot(x - spot.x, z - spot.z) <= spot.radius);
 
 /** Open water deep enough for a float. */
 export function isFishable(x: number, z: number): boolean {

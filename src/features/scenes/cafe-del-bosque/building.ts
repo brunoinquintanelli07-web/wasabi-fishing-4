@@ -12,7 +12,7 @@ import {
 import { GeometryBatch } from "@/components/three/GeometryBatch";
 import { createRandom, fbm, noise, smoothstep } from "@/components/three/noise";
 import { bake, canvasTexture, createCanvas } from "@/components/three/textures";
-import { BUILDING } from "./layout";
+import { BUILDING, INTERIOR } from "./layout";
 import type { Materials } from "./materials";
 import { createSign } from "./sign";
 
@@ -447,11 +447,23 @@ export function createBuilding(materials: Materials): Group {
     const [bayLeft, bayRight] =
       side < 0 ? [wing.inner, -centre] : [centre, wing.inner];
     const shade = ["#1d1815", "#181412", "#221c19"];
-    black([bayRight - bayLeft + 0.4, 3.8, 0.1], [(bayLeft + bayRight) / 2, 1, -5.1], undefined, "#080707");
-    boards(wood, {
-      along: "x", from: bayLeft, to: bayRight, bottom: -0.8, top: 2.7,
-      plane: -5, facing: 1, palette: shade, gap: 0.015,
-    });
+    // The right bay leads into the café through a door in this wall.
+    const { from, to, height } = INTERIOR.door;
+    const lintel = INTERIOR.floor + height;
+    const panels =
+      side < 0
+        ? [[bayLeft, bayRight, -0.8]]
+        : [[bayLeft, from, -0.8], [to, bayRight, -0.8], [from, to, lintel]];
+    for (const [start, end, bottom] of panels) {
+      const outer = 0.2;
+      const x0 = start === bayLeft ? start - outer : start;
+      const x1 = end === bayRight ? end + outer : end;
+      black([x1 - x0, 2.9 - bottom, 0.1], [(x0 + x1) / 2, (2.9 + bottom) / 2, -5.1], undefined, "#080707");
+      boards(wood, {
+        along: "x", from: start, to: end, bottom, top: 2.7,
+        plane: -5, facing: 1, palette: shade, gap: 0.015,
+      });
+    }
     boards(wood, {
       along: "z", from: -5, to: -0.1, bottom: -0.8, top: 2.7,
       plane: bayLeft, facing: 1, palette: side < 0 ? shade : WARM_WOOD.map(() => "#332a25"), gap: 0.015,
@@ -555,10 +567,10 @@ export function createBuilding(materials: Materials): Group {
   blocks.position.set(8.9, 5.05, -2.5);
   blocks.rotation.y = -0.3;
   concrete.box({
-    size: [0.72, 2.3, 0.72], position: [10.75, 5.15, -1.95], color: "#cdb39c",
+    size: [0.72, 2, 0.72], position: [10.75, 5.3, -1.95], color: "#cdb39c",
   });
   concrete.box({
-    size: [0.4, 1.95, 0.5], position: [10.25, 5, -2.15], color: "#a7a19c",
+    size: [0.4, 1.7, 0.5], position: [10.25, 5.125, -2.15], color: "#a7a19c",
   });
 
   add(wood.build(), materials.wood);

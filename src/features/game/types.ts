@@ -22,6 +22,17 @@ export interface GameState {
 
 export type Point = [x: number, z: number];
 
+/** A corner of the water where some species bite more. */
+export interface FishingSpot {
+  id: string;
+  name: string;
+  description: string;
+  x: number;
+  z: number;
+  radius: number;
+  favours: SpeciesId[];
+}
+
 /** Requests and responses of POST /api/game/<action>. */
 export interface GameActions {
   cast: {

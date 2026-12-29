@@ -9,7 +9,9 @@ import {
   type Fight,
   type FightResult,
 } from "../fight";
-import type { GameState, StoredFish } from "../types";
+import type { SoundSystem } from "@/features/audio/SoundSystem";
+import type { Venue, VenueKind } from "@/features/venues/plans";
+import type { FishingSpot, GameState, StoredFish } from "../types";
 import { act, RequestError } from "./api";
 
 export type Phase =
@@ -24,13 +26,19 @@ export type Phase =
   | "finishing"
   | "caught";
 
-export type Panel = "ranking" | "shop" | null;
+/** Panels opened from anywhere with a key, and those of an establishment. */
+export type FreePanel = "ranking" | "backpack" | "map";
+export type Panel = FreePanel | "fishmonger" | "tackle" | "radio" | null;
 
 /** What React shows. Values that change on every frame live in the session. */
 export interface View {
   phase: Phase;
   game: GameState;
   panel: Panel;
+  /** What the F key would use from here. */
+  near: VenueKind | null;
+  isIndoors: boolean;
+  isDancing: boolean;
   message: { text: string; bad: boolean } | null;
   caught: StoredFish | null;
   /** A purchase, a sale or a change of equipment is being saved. */
@@ -43,6 +51,10 @@ export interface Place {
   id: string;
   isOnDock: (x: number, z: number) => boolean;
   isFishable: (x: number, z: number) => boolean;
+  isIndoors: (x: number, z: number) => boolean;
+  venues: Venue[];
+  spots: FishingSpot[];
+  spotAt: (x: number, z: number) => FishingSpot | undefined;
 }
 
 const SHORTEST_CAST = 3.5;
@@ -98,11 +110,13 @@ export class FishingSession {
   private attackAfter: number | null = null;
 
   readonly place: Place;
+  readonly sounds: SoundSystem;
 
-  constructor(place: Place, game: GameState) {
+  constructor(place: Place, game: GameState, sounds: SoundSystem) {
     this.place = place;
+    this.sounds = sounds;
     this.view = {
-      phase: "ready", game, panel: null, message: null, caught: null,
+      phase: "ready", game, panel: null, near: null, isIndoors: false, isDancing: false, message: null, caught: null,
       busy: false, signedOut: false,
     };
   }
@@ -156,7 +170,44 @@ export class FishingSession {
   openPanel(panel: Panel) {
     this.release();
     if (this.view.phase === "charging") this.set({ phase: "ready" });
-    this.set({ panel: this.view.panel === panel ? null : panel });
+    this.set({ panel: this.view.panel === panel ? null : panel, isDancing: false });
+  }
+
+  // --- Establishments -------------------------------------------------------
+
+  /** Finds what the player has in front. */
+  private lookAround() {
+    let near: VenueKind | null = null;
+    if (!this.isAnchored) {
+      let nearest = Infinity;
+      for (const { kind, x, z, radius } of this.place.venues) {
+        const [dx, dz] = [x - this.player.x, z - this.player.z];
+        const distance = Math.hypot(dx, dz);
+        const isAhead = distance < 0.7 || (dx * this.heading.x + dz * this.heading.z) / distance > 0.1;
+        if (distance > radius || distance > nearest || !isAhead) continue;
+        nearest = distance;
+        near = kind;
+      }
+    }
+    const isIndoors = this.place.isIndoors(this.player.x, this.player.z);
+    if (near !== this.view.near || isIndoors !== this.view.isIndoors) this.set({ near, isIndoors });
+  }
+
+  /** The F key. */
+  use() {
+    const { near, isDancing, phase } = this.view;
+    if (!near || phase === "charging") return;
+    if (near === "radio") this.sounds.toggleRadio();
+    else if (near === "dj") {
+      this.sounds.nextClubSong();
+      this.say(`El DJ puso «${this.sounds.clubTitle}».`);
+    } else if (near === "dance") this.set({ isDancing: !isDancing });
+    else if (near === "casino") this.say("La ruleta todavía no abrió. Volvé pronto.");
+    else this.openPanel(near);
+  }
+
+  stopDancing() {
+    if (this.view.isDancing) this.set({ isDancing: false });
   }
 
   // --- The action button: hold to charge and to reel, press to strike ---------
@@ -166,6 +217,10 @@ export class FishingSession {
     if (panel) return;
     this.isHeld = true;
     if (phase === "ready") {
+      if (this.view.isIndoors) {
+        this.use();
+        return;
+      }
       if (!this.place.isOnDock(this.player.x, this.player.z)) {
         this.say("Solo se puede pescar desde el muelle.", true);
         return;
@@ -300,6 +355,7 @@ export class FishingSession {
   /** Advances the game. Called on every frame. */
   update(delta: number) {
     this.phaseTime += delta;
+    this.lookAround();
     const { phase } = this.view;
 
     if (phase === "charging") {
@@ -423,12 +479,13 @@ export class FishingSession {
     const owned = BAITS.filter((bait) => "unlimited" in bait || (baits[bait.id] ?? 0) > 0);
     const index = owned.findIndex((bait) => bait.id === baitId);
     const next = owned[(index + 1) % owned.length];
-    if (next.id === baitId) this.say("No tenés otra carnada. Comprá en la tienda.");
+    if (next.id === baitId) this.say("No tenés otra carnada. Comprá en la tienda de pesca, dentro del café.");
     else void this.equipBait(next.id);
   }
 
   dispose() {
     window.clearTimeout(this.messageTimer);
     this.casts++;
+    this.sounds.dispose();
   }
 }

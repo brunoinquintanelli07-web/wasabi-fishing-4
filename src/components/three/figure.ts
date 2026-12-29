@@ -1,0 +1,443 @@
+import {
+  Bone,
+  BufferGeometry,
+  Color,
+  Euler,
+  Float32BufferAttribute,
+  Group,
+  LatheGeometry,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  Skeleton,
+  SkinnedMesh,
+  SphereGeometry,
+  Uint16BufferAttribute,
+  Vector2,
+  Vector3,
+} from "three";
+import { GeometryBatch } from "./GeometryBatch";
+import { skinLimbs, type Limb } from "./implicit";
+import { smoothstep } from "./noise";
+
+type Side = "Left" | "Right";
+type Joint =
+  | "pelvis" | "waist" | "chest" | "head"
+  | `${"arm" | "forearm" | "thigh" | "calf" | "foot"}${Side}`;
+
+export interface Look {
+  skin: string;
+  hair: string;
+  hairstyle: "long" | "bob" | "ponytail" | "short";
+  top: string;
+  /** Sleeves to the wrist or to the elbow. */
+  sleeves: "long" | "short";
+  bottom: string;
+  shoes: string;
+  /** Colour of an apron over the clothes. */
+  apron?: string;
+  hat?: string;
+  beard?: boolean;
+  build: "woman" | "man";
+}
+
+const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+const THIGH = 0.415;
+const CALF = 0.41;
+const ANKLE = 0.085;
+
+const JOINTS: Record<Joint, { at: Vector3; parent: Joint | null }> = {
+  pelvis: { at: v(0, 0.91, 0), parent: null },
+  waist: { at: v(0, 1.03, 0), parent: "pelvis" },
+  chest: { at: v(0, 1.2, 0), parent: "waist" },
+  head: { at: v(0, 1.46, -0.005), parent: "chest" },
+  armLeft: { at: v(0.155, 1.385, 0), parent: "chest" },
+  armRight: { at: v(-0.155, 1.385, 0), parent: "chest" },
+  forearmLeft: { at: v(0.215, 1.12, 0), parent: "armLeft" },
+  forearmRight: { at: v(-0.215, 1.12, 0), parent: "armRight" },
+  thighLeft: { at: v(0.088, ANKLE + THIGH + CALF, 0), parent: "pelvis" },
+  thighRight: { at: v(-0.088, ANKLE + THIGH + CALF, 0), parent: "pelvis" },
+  calfLeft: { at: v(0.088, ANKLE + CALF, 0), parent: "thighLeft" },
+  calfRight: { at: v(-0.088, ANKLE + CALF, 0), parent: "thighRight" },
+  footLeft: { at: v(0.088, ANKLE, 0), parent: "calfLeft" },
+  footRight: { at: v(-0.088, ANKLE, 0), parent: "calfRight" },
+};
+const NAMES = Object.keys(JOINTS) as Joint[];
+
+type BodyLimb = Limb & { joint: Joint };
+
+/** The torso from the hips to the shoulders: height, half width and depth. */
+const TORSO: Record<Look["build"], [number, number, number][]> = {
+  woman: [
+    [0.9, 0.07, 0.106], [0.96, 0.068, 0.103], [1.03, 0.05, 0.092], [1.1, 0.04, 0.086],
+    [1.18, 0.05, 0.09], [1.26, 0.066, 0.093], [1.32, 0.088, 0.08], [1.385, 0.112, 0.054],
+  ],
+  man: [
+    [0.9, 0.066, 0.108], [0.96, 0.066, 0.108], [1.03, 0.064, 0.108], [1.1, 0.068, 0.108],
+    [1.18, 0.082, 0.111], [1.26, 0.098, 0.112], [1.32, 0.116, 0.094], [1.385, 0.134, 0.066],
+  ],
+};
+const TORSO_STEP = 0.03;
+
+function bodyLimbs(build: Look["build"]): BodyLimb[] {
+  const man = build === "man";
+  const limb = (joint: Joint, from: Vector3, to: Vector3, startRadius: number, endRadius: number) =>
+    ({ joint, from, to, startRadius, endRadius });
+  const torso: BodyLimb[] = [];
+  const profile = TORSO[build];
+  for (let i = 1; i < profile.length; i++) {
+    const [low, high] = [profile[i - 1], profile[i]];
+    const steps = Math.round((high[0] - low[0]) / TORSO_STEP);
+    for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
+      const [y, width, depth] = low.map((from, axis) => from + ((high[axis] - from) * k) / steps);
+      const joint = y < 0.99 ? "pelvis" : y < 1.14 ? "waist" : "chest";
+      torso.push(limb(joint, v(-width, y, -0.008), v(width, y, -0.008), depth, depth));
+    }
+  }
+  const limbs: BodyLimb[] = [
+    ...torso,
+    limb("head", v(0, 1.42, -0.012), v(0, 1.52, 0), man ? 0.056 : 0.044, man ? 0.053 : 0.042),
+    // Skull, jaw and nose
+    limb("head", v(0, 1.618, -0.022), v(0, 1.625, 0.004), 0.089, 0.084),
+    limb("head", v(0, 1.56, 0.022), v(0, 1.535, 0.042), 0.058, man ? 0.036 : 0.029),
+    limb("head", v(0, 1.602, 0.082), v(0, 1.579, man ? 0.097 : 0.092), 0.006, man ? 0.0115 : 0.0085),
+  ];
+  if (!man) {
+    for (const x of [-0.05, 0.05]) limbs.push(limb("chest", v(x, 1.262, 0.03), v(x, 1.258, 0.04), 0.058, 0.056));
+  }
+  for (const [side, s] of [["Left", 1], ["Right", -1]] as const) {
+    const thick = man ? 1.22 : 1;
+    const at = (joint: "arm" | "forearm" | "thigh" | "calf" | "foot") => JOINTS[`${joint}${side}`].at;
+    const wrist = v(s * 0.262, 0.885, 0.012);
+    limbs.push(
+      limb(`arm${side}`, at("arm"), at("forearm"), 0.043 * thick, 0.033 * thick),
+      limb(`forearm${side}`, at("forearm"), wrist, 0.034 * thick, 0.022 * thick),
+      limb(`forearm${side}`, wrist, v(s * 0.274, 0.815, 0.02), 0.024 * thick, 0.026 * thick),
+      limb(`forearm${side}`, v(s * 0.274, 0.815, 0.02), v(s * 0.274, 0.75, 0.034), 0.022 * thick, 0.012 * thick),
+      limb(`forearm${side}`, v(s * 0.262, 0.85, 0.03), v(s * 0.252, 0.8, 0.052), 0.012 * thick, 0.009 * thick),
+      limb(`thigh${side}`, at("thigh").clone().add(v(0, -0.03, 0)), at("calf"), 0.086, 0.054),
+      limb(`calf${side}`, at("calf"), v(s * 0.088, 0.33, -0.012), 0.053, 0.054),
+      limb(`calf${side}`, v(s * 0.088, 0.33, -0.012), at("foot"), 0.053, 0.036),
+      limb(`foot${side}`, v(s * 0.088, 0.05, -0.025), v(s * 0.096, 0.036, 0.125), 0.042, 0.033),
+    );
+  }
+  return limbs;
+}
+
+function segmentDistance(point: Vector3, { from, to, startRadius, endRadius }: Limb) {
+  const [ax, ay, az] = [to.x - from.x, to.y - from.y, to.z - from.z];
+  const [px, py, pz] = [point.x - from.x, point.y - from.y, point.z - from.z];
+  const along = (px * ax + py * ay + pz * az) / (ax * ax + ay * ay + az * az);
+  const t = Math.min(1, Math.max(0, along));
+  const distance = Math.hypot(px - ax * t, py - ay * t, pz - az * t);
+  return Math.max(0.002, distance - startRadius - (endRadius - startRadius) * t);
+}
+
+/** Binds every vertex to the two nearest joints. */
+function addWeights(geometry: BufferGeometry, limbs: BodyLimb[]) {
+  const position = geometry.getAttribute("position");
+  const joints: number[] = [];
+  const weights: number[] = [];
+  const owners = limbs.map(({ joint }) => NAMES.indexOf(joint));
+  const point = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    const nearest = new Map<number, number>();
+    limbs.forEach((limb, k) => {
+      const distance = segmentDistance(point, limb);
+      if (distance < (nearest.get(owners[k]) ?? Infinity)) nearest.set(owners[k], distance);
+    });
+    const best = [...nearest].sort((a, b) => a[1] - b[1]).slice(0, 2);
+    const shares = best.map(([, distance]) => 1 / (distance + 0.006) ** 2);
+    const total = shares[0] + shares[1];
+    joints.push(best[0][0], best[1][0], 0, 0);
+    weights.push(shares[0] / total, shares[1] / total, 0, 0);
+  }
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(joints, 4));
+  geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
+}
+
+const bodies = new Map<Look["build"], BufferGeometry>();
+
+/** People of the same build share a body: only their clothes and colours change. */
+function createBody(build: Look["build"]) {
+  let body = bodies.get(build);
+  if (!body) {
+    const limbs = bodyLimbs(build);
+    const white = new Color();
+    body = skinLimbs(limbs, { cell: 0.0135, blend: 0.028, color: () => white });
+    addWeights(body, limbs);
+    bodies.set(build, body);
+  }
+  return body;
+}
+
+const HEM = { long: 0.905, short: 1.225 };
+/** How much a garment stands out from the body. */
+const THICKNESS = 0.007;
+
+/**
+ * Dresses a body. Each vertex keeps how deep it is inside every garment, and the
+ * shader cuts them where that is zero: hems are sharp whatever the size of the
+ * triangles.
+ */
+function addClothes(geometry: BufferGeometry, look: Look) {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const clothes = new Float32Array(position.count * 4);
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [Math.abs(position.getX(i)), position.getY(i), position.getZ(i)];
+    const isArm = x > 0.125 + (1.4 - y) * 0.13 && y > 0.7 && y < 1.44;
+    const neckline = 1.425 - Math.max(0, z) * (look.build === "woman" ? 0.75 : 0.35) - Math.max(0, 0.08 - x) * 0.25;
+    const trousers = isArm ? -1 : 1 - y;
+    const top = isArm ? y - HEM[look.sleeves] : Math.min(y - 0.945, neckline - y);
+    const width = 0.1 + 0.085 * smoothstep(1.16, 1.02, y);
+    const apron = look.apron && !isArm ? Math.min(z - 0.01, y - 0.5, 1.33 - y, width - x) : -1;
+    const shoes = 0.075 + 0.045 * smoothstep(0, 0.05, z) - y;
+    clothes.set([trousers, top, apron, shoes], i * 4);
+    const cover = smoothstep(-0.004, 0.012, Math.max(trousers, top)) + smoothstep(-0.004, 0.012, apron) * 0.8;
+    position.setXYZ(
+      i,
+      position.getX(i) + normal.getX(i) * THICKNESS * cover,
+      y + normal.getY(i) * THICKNESS * cover,
+      z + normal.getZ(i) * THICKNESS * cover,
+    );
+  }
+  geometry.setAttribute("clothes", new Float32BufferAttribute(clothes, 4));
+}
+
+/** The material of a body, with the colours of its clothes. */
+function createClothMaterial(base: MeshStandardMaterial, look: Look) {
+  const material = base.clone();
+  const garments = [look.bottom, look.top, look.apron ?? look.top, look.shoes].map((it) => new Color(it));
+  material.onBeforeCompile = (shader, renderer) => {
+    base.onBeforeCompile(shader, renderer);
+    shader.uniforms.garments = { value: garments };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 clothes;\nvarying vec4 vClothes;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvClothes = clothes;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 garments[4];\nvarying vec4 vClothes;")
+      .replace(
+        "#include <color_fragment>",
+        /* glsl */ `#include <color_fragment>
+        vec4 hem = fwidth(vClothes) * 0.75 + 0.0003;
+        vec4 worn = smoothstep(-hem, hem, vClothes);
+        // A darker line where each garment ends
+        vec4 seam = 1.0 - 0.35 * smoothstep(0.012, 0.004, vClothes) * worn;
+        for (int i = 0; i < 4; i++) diffuseColor.rgb = mix(diffuseColor.rgb, garments[i] * seam[i], worn[i]);`,
+      );
+  };
+  material.customProgramCacheKey = () => `clothes ${base.customProgramCacheKey()}`;
+  return material;
+}
+
+function createHair(look: Look): BufferGeometry {
+  const hair = new Color(look.hair);
+  const strand = (from: Vector3, to: Vector3, startRadius: number, endRadius: number): Limb =>
+    ({ from, to, startRadius, endRadius });
+  const limbs: Limb[] = [strand(v(0, 1.645, -0.045), v(0, 1.66, -0.012), 0.092, 0.085)];
+  if (look.hairstyle !== "short") {
+    for (const s of [-1, 1]) limbs.push(strand(v(s * 0.03, 1.7, 0.03), v(s * 0.084, 1.61, 0.02), 0.03, 0.02));
+  }
+  if (look.hairstyle === "long") {
+    for (const [x, end] of [[-0.075, 1.24], [-0.03, 1.2], [0.03, 1.2], [0.075, 1.24]]) {
+      limbs.push(strand(v(x, 1.62, -0.055), v(x * 1.15, end + 0.18, -0.075), 0.045, 0.042));
+      limbs.push(strand(v(x * 1.15, end + 0.18, -0.075), v(x * 1.25, end, -0.09), 0.042, 0.036));
+    }
+  } else if (look.hairstyle === "bob") {
+    for (const x of [-0.085, -0.04, 0.04, 0.085]) {
+      limbs.push(strand(v(x, 1.62, x * x > 0.005 ? -0.015 : -0.06), v(x * 1.08, 1.49, x * x > 0.005 ? -0.005 : -0.06), 0.034, 0.028));
+    }
+  } else if (look.hairstyle === "ponytail") {
+    limbs.push(strand(v(0, 1.69, -0.1), v(0, 1.67, -0.155), 0.028, 0.034));
+    limbs.push(strand(v(0, 1.67, -0.155), v(0, 1.42, -0.16), 0.036, 0.012));
+  }
+  return skinLimbs(limbs, {
+    cell: 0.011,
+    blend: 0.022,
+    color: (point, normal) => {
+      const lock = 0.78 + 0.3 * Math.abs(Math.sin(point.x * 130 + point.y * 9)) + normal.y * 0.12;
+      return hair.clone().multiplyScalar(lock);
+    },
+  });
+}
+
+function createFace(look: Look): BufferGeometry {
+  const face = new GeometryBatch();
+  const brow = new Color(look.hair).multiplyScalar(0.7);
+  for (const s of [-1, 1]) {
+    const x = s * 0.031;
+    face.add(new SphereGeometry(0.0125, 14, 10), { position: [x, 1.613, 0.073], scale: [1.25, 0.86, 0.6], color: "#f4f1ea" });
+    face.add(new SphereGeometry(0.0074, 12, 8), { position: [x, 1.613, 0.0796], scale: [1, 1.1, 0.4], color: "#33241a" });
+    face.tube([v(x - s * 0.015, 1.632, 0.082), v(x, 1.6385, 0.081), v(x + s * 0.018, 1.635, 0.072)], 0.0026, 0.0016, 5, brow);
+    // Upper lashes
+    face.tube([v(x - s * 0.014, 1.617, 0.08), v(x, 1.6225, 0.0825), v(x + s * 0.016, 1.616, 0.074)], 0.0019, 0.0016, 5, "#1b1310");
+  }
+  // Lips, with the corners a little up
+  const lips = new Color(look.skin).lerp(new Color("#a02c35"), look.build === "woman" ? 0.65 : 0.25);
+  for (const [y, radius] of [[1.5555, 0.0032], [1.5505, 0.0038]]) {
+    face.tube([-0.021, -0.011, 0, 0.011, 0.021].map((x) => v(x, y + x * x * 9, 0.0785 - x * x * 26)), radius, radius, 6, lips);
+  }
+  if (look.hat) {
+    face.add(
+      new LatheGeometry([[0.108, -0.004], [0.115, 0], [0.112, 0.035], [0.097, 0.07], [0.06, 0.095], [0, 0.102]].map(([x, y]) => new Vector2(x, y)), 28),
+      { position: [0, 1.662, -0.03], color: look.hat },
+    );
+    face.add(new SphereGeometry(0.085, 20, 10), { position: [0, 1.664, 0.08], scale: [1, 0.07, 0.85], color: look.hat });
+  }
+  return face.build();
+}
+
+function createBeard(look: Look): BufferGeometry {
+  const hair = new Color(look.hair);
+  return skinLimbs(
+    [
+      { from: v(-0.062, 1.575, 0.02), to: v(-0.02, 1.522, 0.058), startRadius: 0.016, endRadius: 0.026 },
+      { from: v(0.062, 1.575, 0.02), to: v(0.02, 1.522, 0.058), startRadius: 0.016, endRadius: 0.026 },
+      { from: v(-0.02, 1.522, 0.058), to: v(0.02, 1.522, 0.058), startRadius: 0.027, endRadius: 0.027 },
+      { from: v(-0.028, 1.562, 0.072), to: v(0.028, 1.562, 0.072), startRadius: 0.0075, endRadius: 0.0075 },
+    ],
+    { cell: 0.007, blend: 0.012, color: () => hair },
+  );
+}
+
+const DOWN = v(0, -1, 0);
+
+/** A person with joints. Its origin is on the floor and it looks towards +z. */
+export class Figure {
+  readonly root = new Group();
+  private readonly bones = {} as Record<Joint, Bone>;
+  private readonly turn = new Quaternion();
+  private readonly helper = new Vector3();
+
+  constructor(look: Look, material: MeshStandardMaterial) {
+    const body = createBody(look.build).clone();
+    const skin = new Color(look.skin);
+    const colors = body.getAttribute("color");
+    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, skin.r, skin.g, skin.b);
+    addClothes(body, look);
+    for (const name of NAMES) {
+      const { at, parent } = JOINTS[name];
+      const bone = new Bone();
+      bone.position.copy(at);
+      if (parent) {
+        bone.position.sub(JOINTS[parent].at);
+        this.bones[parent].add(bone);
+      }
+      this.bones[name] = bone;
+    }
+    const inverses = NAMES.map((name) => {
+      const { x, y, z } = JOINTS[name].at;
+      return new Matrix4().makeTranslation(-x, -y, -z);
+    });
+    const mesh = new SkinnedMesh(body, createClothMaterial(material, look));
+    mesh.add(this.bones.pelvis);
+    mesh.bind(new Skeleton(NAMES.map((name) => this.bones[name]), inverses), new Matrix4());
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
+
+    const head = [createHair(look), createFace(look)];
+    if (look.beard) head.push(createBeard(look));
+    for (const geometry of head) {
+      const { x, y, z } = JOINTS.head.at;
+      this.bones.head.add(new Mesh(geometry.translate(-x, -y, -z), material));
+    }
+    if (look.build === "man") this.root.scale.setScalar(1.06);
+  }
+
+  /** Radians: forward, turn and lean. */
+  bend(joint: "waist" | "chest" | "head", x: number, y: number, z: number) {
+    this.bones[joint].rotation.set(x, y, z);
+  }
+
+  /** Raises an arm: 0 hangs, 1 is horizontal, 2 points up. */
+  arm(side: Side, raise: number, forward: number, elbow: number, twist = 0) {
+    const s = side === "Left" ? 1 : -1;
+    const direction = this.helper
+      .set(s * Math.sin(raise * 1.57) * (1 - forward), -Math.cos(raise * 1.57), Math.sin(raise * 1.57) * forward + 0.02)
+      .normalize();
+    this.bones[`arm${side}`].quaternion.setFromUnitVectors(
+      this.rest.set(s * 0.22, -0.975, 0).normalize(), direction,
+    );
+    // The elbow folds the forearm up and inwards.
+    this.bones[`forearm${side}`].quaternion.setFromEuler(this.angles.set(-elbow, twist * s, elbow * 0.35 * s));
+  }
+  private readonly rest = new Vector3();
+  private readonly angles = new Euler();
+
+  /** Moves the hips and keeps each foot where it is told, bending the knees. */
+  stand(hips: { x: number; y: number; z: number; turn?: number }, feet: Record<Side, { x: number; y: number; z: number }>) {
+    const { pelvis } = this.bones;
+    pelvis.position.set(hips.x, JOINTS.pelvis.at.y + hips.y, hips.z);
+    pelvis.rotation.y = hips.turn ?? 0;
+    for (const side of ["Left", "Right"] as const) {
+      const thigh = this.bones[`thigh${side}`];
+      const to = this.helper.set(feet[side].x, feet[side].y + ANKLE, feet[side].z);
+      to.sub(pelvis.position).applyAxisAngle(UP, -pelvis.rotation.y).sub(thigh.position);
+      const length = Math.min(THIGH + CALF - 0.004, to.length());
+      const bend = Math.acos((THIGH ** 2 + length ** 2 - CALF ** 2) / (2 * THIGH * length));
+      const knee = Math.PI - Math.acos((THIGH ** 2 + CALF ** 2 - length ** 2) / (2 * THIGH * CALF));
+      thigh.quaternion.setFromUnitVectors(DOWN, to.normalize());
+      thigh.quaternion.multiply(this.turn.setFromAxisAngle(RIGHT, -bend));
+      this.bones[`calf${side}`].rotation.x = knee;
+      // Keeps the sole flat.
+      this.bones[`foot${side}`].quaternion.copy(thigh.quaternion)
+        .multiply(this.turn.setFromAxisAngle(RIGHT, knee)).invert();
+    }
+  }
+}
+
+const UP = v(0, 1, 0);
+const RIGHT = v(1, 0, 0);
+
+/** Quiet movement of someone who waits behind a counter. */
+export function idle(figure: Figure, time: number, phase: number) {
+  const breath = Math.sin(time * 1.4 + phase);
+  const sway = Math.sin(time * 0.45 + phase * 2);
+  figure.stand(
+    { x: sway * 0.018, y: -0.012, z: 0 },
+    { Left: { x: 0.11, y: 0, z: 0.02 }, Right: { x: -0.11, y: 0, z: -0.02 } },
+  );
+  figure.bend("waist", 0.02, sway * 0.05, -sway * 0.02);
+  figure.bend("chest", breath * 0.012, sway * 0.06, 0);
+  figure.bend("head", 0.03 + Math.sin(time * 0.6 + phase) * 0.03, Math.sin(time * 0.33 + phase) * 0.28, 0);
+  figure.arm("Left", 0.34 + breath * 0.01, 0.55, 0.95);
+  figure.arm("Right", 0.3 - breath * 0.01, 0.6, 1.05);
+}
+
+/** Dance steps. `beat` counts beats of the music. */
+export function dance(figure: Figure, beat: number, style: number, energy = 1) {
+  const swing = Math.sin(beat * Math.PI);
+  const slow = Math.sin((beat * Math.PI) / 4 + style);
+  const bounce = Math.abs(Math.sin(beat * Math.PI));
+  const hips = { x: swing * 0.055 * energy, y: -0.045 - bounce * 0.03 * energy, z: slow * 0.03, turn: swing * 0.16 * energy };
+  const lift = (up: number) => Math.max(0, up) * 0.07 * energy;
+  figure.stand(hips, {
+    Left: { x: 0.13, y: lift(-swing), z: 0.03 + slow * 0.03 },
+    Right: { x: -0.13, y: lift(swing), z: -0.03 - slow * 0.03 },
+  });
+  figure.bend("waist", 0.03, -hips.turn * 0.8, -swing * 0.1 * energy);
+  figure.bend("chest", bounce * 0.05, -hips.turn * 0.7, swing * 0.07 * energy);
+  figure.bend("head", 0.04 + bounce * 0.07, slow * 0.35, -swing * 0.09);
+  const pulse = Math.sin(beat * Math.PI * 2) * 0.09;
+  if (style % 4 === 0) {
+    // Both arms up, waving
+    figure.arm("Left", 1.62 + swing * 0.12, 0.25, 0.55 + pulse);
+    figure.arm("Right", 1.62 - swing * 0.12, 0.25, 0.55 - pulse);
+  } else if (style % 4 === 1) {
+    // Elbows close, hands alternating
+    figure.arm("Left", 0.42 + swing * 0.12, 0.45, 1.75 + swing * 0.35);
+    figure.arm("Right", 0.42 - swing * 0.12, 0.45, 1.75 - swing * 0.35);
+  } else if (style % 4 === 2) {
+    // One arm up, the other to the side
+    const up = slow > 0;
+    figure.arm("Left", up ? 1.7 + pulse : 0.6, 0.3, up ? 0.35 : 1.2 + pulse);
+    figure.arm("Right", up ? 0.6 : 1.7 + pulse, 0.3, up ? 1.2 - pulse : 0.35);
+  } else {
+    // Arms open, rolling
+    figure.arm("Left", 0.85 + Math.sin(beat * Math.PI) * 0.18, 0.3, 0.8 + pulse);
+    figure.arm("Right", 0.85 + Math.cos(beat * Math.PI) * 0.18, 0.3, 0.8 - pulse);
+  }
+}

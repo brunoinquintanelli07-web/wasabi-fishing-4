@@ -1,12 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { CoinIcon, StarIcon } from "@/components/icons";
 import { FishIllustration } from "@/features/scoreboard/FishIllustration";
 import { formatWeight } from "@/features/scoreboard/format";
 import { findBait, findRod, findSpecies, illustrationOf, pictureOf } from "../catalog";
 import styles from "./Hud.module.css";
-import type { FishingSession, Phase, View } from "./session";
+import type { FishingSession, Panel, Phase, View } from "./session";
+import type { VenueKind } from "@/features/venues/plans";
 
 const number = new Intl.NumberFormat("es-UY");
 const metres = new Intl.NumberFormat("es-UY", {
@@ -28,16 +29,20 @@ interface HudProps {
   view: View;
   session: FishingSession;
   surface: RefObject<HTMLDivElement | null>;
-  onToggle: (panel: "ranking" | "shop") => void;
+  onToggle: (panel: Panel) => void;
+  onUse: () => void;
 }
 
-export function Hud({ view, session, surface, onToggle }: HudProps) {
+export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
   const { phase, game, message, caught, panel } = view;
   const isFree = useIsMouseFree(surface);
   const rod = findRod(game.rodId)!;
   const bait = findBait(game.baitId)!;
   const isAttack = phase === "hooking" && Boolean(bait.isLure);
-  const hint = isAttack ? ["¡Te atacó!", "¡Te atacó!"] : HINTS[phase];
+  const hint =
+    isAttack ? ["¡Te atacó!", "¡Te atacó!"]
+    : phase === "ready" && (view.isIndoors || view.near) ? undefined
+    : HINTS[phase];
 
   return (
     <div className={styles.hud}>
@@ -58,8 +63,11 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
           </div>
         </dl>
         <div className={styles.buttons}>
-          <button type="button" className={styles.button} aria-keyshortcuts="T" onClick={() => onToggle("shop")}>
-            Tienda <kbd>T</kbd>
+          <button type="button" className={styles.button} aria-keyshortcuts="E" onClick={() => onToggle("backpack")}>
+            Mochila <kbd>E</kbd>
+          </button>
+          <button type="button" className={styles.button} aria-keyshortcuts="M" onClick={() => onToggle("map")}>
+            Mapa <kbd>M</kbd>
           </button>
           <button type="button" className={styles.button} aria-keyshortcuts="P" onClick={() => onToggle("ranking")}>
             Ranking <kbd>P</kbd>
@@ -89,6 +97,9 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
         {phase === "charging" && <PowerBar session={session} />}
         {phase === "retrieving" && <LureMeter session={session} />}
         {phase === "fighting" && <TensionBar session={session} />}
+        {view.near && phase === "ready" && !panel && (
+          <Prompt near={view.near} session={session} isDancing={view.isDancing} onUse={onUse} onSongs={() => onToggle("radio")} />
+        )}
         {hint && !message && !panel && (
           <p className={styles.hint} data-urgent={phase === "bite" || isAttack || undefined}>
             <span className={styles.forMouse}>{hint[0]}</span>
@@ -103,6 +114,7 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
         <p className={styles.start}>
           <strong>Hacé clic para jugar</strong>
           <span>WASD para caminar, el mouse para mirar y el clic para pescar</span>
+          <span>F para usar lo que tengas cerca. La tienda está dentro del café</span>
           <span>Sin mouse: flechas para mirar y Espacio para pescar</span>
         </p>
       )}
@@ -112,6 +124,37 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
           <strong>Tu sesión terminó</strong>
           <Link href="/login" className={styles.button}>Volver a entrar</Link>
         </p>
+      )}
+    </div>
+  );
+}
+
+const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
+  fishmonger: "Vender peces",
+  tackle: "Ver la tienda",
+  casino: "Girar la rueda",
+  dj: "Pedir otro tema",
+};
+
+/** What the player has in front. It is a button, so it also works by touch. */
+function Prompt({ near, session, isDancing, onUse, onSongs }: {
+  near: VenueKind; session: FishingSession; isDancing: boolean; onUse: () => void; onSongs: () => void;
+}) {
+  const { sounds } = session;
+  const { isOn } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
+  const label =
+    near === "radio" ? (isOn ? "Apagar la radio" : "Encender la radio")
+    : near === "dance" ? (isDancing ? "Dejar de bailar" : "Bailar")
+    : ACTIONS[near];
+  return (
+    <div className={styles.prompts}>
+      <button type="button" className={styles.button} aria-keyshortcuts="F" onClick={onUse}>
+        <kbd>F</kbd> {label}
+      </button>
+      {near === "radio" && (
+        <button type="button" className={styles.button} aria-keyshortcuts="R" onClick={onSongs}>
+          <kbd>R</kbd> Canciones
+        </button>
       )}
     </div>
   );
@@ -160,6 +203,7 @@ function useFrameLoop(draw: () => void) {
 }
 
 function PowerBar({ session }: { session: FishingSession }) {
+  const name = useRef<HTMLSpanElement>(null);
   const fill = useRef<HTMLSpanElement>(null);
   const label = useRef<HTMLSpanElement>(null);
   useFrameLoop(() => {
@@ -167,10 +211,11 @@ function PowerBar({ session }: { session: FishingSession }) {
     fill.current.style.transform = `scaleX(${session.power})`;
     const { player, target } = session;
     label.current.textContent = `${metres.format(Math.hypot(target.x - player.x, target.z - player.z))} m`;
+    name.current!.textContent = session.place.spotAt(target.x, target.z)?.name ?? "Lanzamiento";
   });
   return (
     <div className={styles.meter}>
-      <p><span>Lanzamiento</span><span ref={label} /></p>
+      <p><span ref={name} /><span ref={label} /></p>
       <div className={styles.track}><span ref={fill} className={styles.power} /></div>
     </div>
   );

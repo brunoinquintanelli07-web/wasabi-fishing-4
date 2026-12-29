@@ -18,17 +18,36 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Pesca con señuelo: sin boya, se tira y se trae, y el pez ataca en movimiento
 - [x] Diez especies de agua dulce de Uruguay, con peso, rareza, dificultad e ilustración
 - [x] Cinco carnadas y cinco cañas con efecto real
-- [x] Mochila y tienda: vender, comprar y equipar
+- [x] Vender, comprar y equipar
 - [x] Wasabi Coins y puntos permanentes
 - [x] HUD, ranking e historial con P, y controles táctiles
 - [x] Interfaz con identidad propia: estanque interactivo, transiciones, fotos e ilustraciones
 - [x] Diario para coleccionar las especies
 - [x] Validación en el servidor de capturas, ventas y compras
 
+## Ampliación de Café del Bosque
+
+### Etapa 1: interior, mapa y radio
+
+- [x] Interior transitable: cabaña de troncos con hogar, café, muebles y luces cálidas
+- [x] Pescadería y tienda de pesca con mostrador, vendedores e interacción con F
+- [x] Boliche con pista, luces, DJ, música y bailarinas adultas
+- [x] Comprar y vender solo en las tiendas; la mochila (E) solo consulta y equipa
+- [x] Mapa interactivo (M) con jugador, locales y cuatro puntos de pesca con especies favorecidas
+- [x] Radio Wasabi en la punta del muelle, con sonido espacial y canciones propias del juego
+- [x] Establecimientos reutilizables para otros mapas (`src/features/venues/`)
+
+### Etapa 2: equipo por componentes y casino
+
+- [ ] Reeles, tanzas, anzuelos y boyas con efecto real y compatibilidad
+- [ ] Mochila por categorías, comparación y configuración activa
+- [ ] Casino: apostar peces o puntos en la rueda, con sorteo en el servidor
+
 ## Después
 
 - [ ] Probar en teléfonos reales
 - [ ] Ajustar precios y dificultad con partidas reales
-- [ ] Sonido
+- [ ] Sonidos de la pesca y del agua
+- [ ] Autorización para incluir en la radio canciones de otros autores
 - [ ] Fotos de Casa del Río de Wasabi y Casa de Lulú
 - [ ] Casa del Río de Wasabi y Casa de Lulú (pendientes a propósito)

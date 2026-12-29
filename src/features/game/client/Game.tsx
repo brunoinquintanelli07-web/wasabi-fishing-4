@@ -2,15 +2,19 @@
 
 import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SoundSystem } from "@/features/audio/SoundSystem";
 import { ScoreboardPanel } from "@/features/scoreboard/ScoreboardPanel";
 import type { GameState } from "../types";
 import { Controls } from "./controls";
 import styles from "./Game.module.css";
 import { Hud } from "./Hud";
+import { Loading } from "./Loading";
+import { MapPanel } from "./MapPanel";
 import { Panel } from "./Panel";
-import { FishingSession } from "./session";
-import { Shop } from "./Shop";
+import { RadioPanel } from "./RadioPanel";
+import { FishingSession, type Panel as PanelId } from "./session";
+import { Backpack, FishMarket, TackleShop } from "./Shop";
 import { Stage, type SceneDefinition } from "./Stage";
 import { TouchControls } from "./TouchControls";
 
@@ -21,12 +25,14 @@ export interface GameProps {
 
 /** First-person fishing in any scene that provides a definition. */
 export function Game({ definition, initial }: GameProps & { definition: SceneDefinition }) {
-  const [session] = useState(() => new FishingSession(definition, initial));
+  const [session] = useState(() => new FishingSession(definition, initial, new SoundSystem(definition.sounds)));
   const view = useSyncExternalStore(session.subscribe, session.getView, session.getView);
   const surface = useRef<HTMLDivElement>(null);
   const controls = useRef<Controls | null>(null);
   // High-density screens drop to one pixel per point if frames take too long.
   const [maxDpr, setMaxDpr] = useState(1.5);
+  const [isReady, setIsReady] = useState(false);
+  const start = useCallback(() => setIsReady(true), []);
 
   useEffect(() => {
     const current = new Controls(surface.current!, session);
@@ -37,11 +43,9 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
     };
   }, [session]);
 
-  const toggle = (panel: "ranking" | "shop") => {
-    session.openPanel(panel);
-    if (session.getView().panel) document.exitPointerLock?.();
-    else controls.current?.capture();
-  };
+  const toggle = (panel: PanelId) => controls.current?.toggle(() => session.openPanel(panel));
+  const close = () => toggle(null);
+  const use = () => controls.current?.toggle(() => session.use());
 
   return (
     <div className={styles.game}>
@@ -50,21 +54,48 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
           camera={{ fov: 58, near: 0.05, far: 400 }}
           dpr={[1, maxDpr]}
           shadows="percentage"
+          frameloop={isReady ? "always" : "never"}
         >
-          <PerformanceMonitor onDecline={() => setMaxDpr(1)} />
-          <Stage definition={definition} session={session} controls={controls} />
+          {isReady && <PerformanceMonitor onDecline={() => setMaxDpr(1)} />}
+          <Stage definition={definition} session={session} controls={controls} onReady={start} />
         </Canvas>
       </div>
-      <Hud view={view} session={session} surface={surface} onToggle={toggle} />
-      <TouchControls phase={view.phase} session={session} controls={controls} />
+      {isReady ? (
+        <>
+          <Hud view={view} session={session} surface={surface} onToggle={toggle} onUse={use} />
+          <TouchControls phase={view.phase} isIndoors={view.isIndoors} session={session} controls={controls} />
+        </>
+      ) : (
+        <Loading />
+      )}
       {view.panel === "ranking" && (
-        <Panel label="Ranking y últimas capturas" onClose={() => toggle("ranking")}>
+        <Panel label="Ranking y últimas capturas" onClose={close}>
           <ScoreboardPanel />
         </Panel>
       )}
-      {view.panel === "shop" && (
-        <Panel label="Mochila y tienda" onClose={() => toggle("shop")}>
-          <Shop view={view} session={session} />
+      {view.panel === "map" && (
+        <Panel label="Mapa" onClose={close} isWide>
+          <MapPanel session={session} chart={definition.chart} />
+        </Panel>
+      )}
+      {view.panel === "backpack" && (
+        <Panel label="Mochila" onClose={close}>
+          <Backpack view={view} session={session} />
+        </Panel>
+      )}
+      {view.panel === "fishmonger" && (
+        <Panel label="Pescadería" onClose={close}>
+          <FishMarket view={view} session={session} />
+        </Panel>
+      )}
+      {view.panel === "tackle" && (
+        <Panel label="Tienda de pesca" onClose={close}>
+          <TackleShop view={view} session={session} />
+        </Panel>
+      )}
+      {view.panel === "radio" && (
+        <Panel label="Radio Wasabi" onClose={close}>
+          <RadioPanel sounds={session.sounds} />
         </Panel>
       )}
     </div>

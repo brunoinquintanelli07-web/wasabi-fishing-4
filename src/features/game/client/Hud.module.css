@@ -165,6 +165,21 @@
   text-align: center;
 }
 
+.prompts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.prompts .button {
+  background: var(--wasabi);
+}
+
+.prompts .button:hover {
+  background: var(--rice);
+}
+
 .hint,
 .message {
   padding: 0.5rem 1rem;

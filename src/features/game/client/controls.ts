@@ -1,4 +1,4 @@
-import type { FishingSession } from "./session";
+import type { FishingSession, FreePanel } from "./session";
 
 const SENSITIVITY = { mouse: 0.0021, touch: 0.0052, keys: 1.7 };
 const MOVES: Record<string, [x: number, y: number]> = {
@@ -7,6 +7,9 @@ const MOVES: Record<string, [x: number, y: number]> = {
 const TURNS: Record<string, [x: number, y: number]> = {
   ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
 };
+
+const PANELS: Record<string, FreePanel> = { KeyP: "ranking", KeyE: "backpack", KeyM: "map" };
+const FREE: Record<FreePanel, true> = { ranking: true, backpack: true, map: true };
 
 /** Keyboard, mouse and touch, turned into movement, looking and one action. */
 export class Controls {
@@ -95,11 +98,14 @@ export class Controls {
       this.session.openPanel(null);
     } else if (event.repeat) {
       if (event.code === "Space" && !panel) event.preventDefault();
-    } else if (event.code === "KeyP" || event.code === "KeyT") {
-      this.keys.clear();
-      this.session.openPanel(event.code === "KeyP" ? "ranking" : "shop");
-      if (this.session.getView().panel) document.exitPointerLock();
-      else this.capture();
+    } else if (event.target instanceof HTMLInputElement) {
+      return;
+    } else if (event.code in PANELS) {
+      this.toggle(() => this.session.openPanel(PANELS[event.code]));
+    } else if (event.code === "KeyF" && (panel === null || !(panel in FREE))) {
+      this.toggle(() => (panel ? this.session.openPanel(null) : this.session.use()));
+    } else if (event.code === "KeyR" && this.session.getView().near === "radio") {
+      this.toggle(() => this.session.openPanel("radio"));
     } else if (panel) {
       return;
     } else if (event.code === "Space") {
@@ -112,6 +118,18 @@ export class Controls {
       this.keys.add(event.code);
     }
   };
+
+  /** Panels need the mouse and closing them gives it back. */
+  toggle(change: () => void) {
+    const before = this.session.getView().panel;
+    change();
+    const { panel } = this.session.getView();
+    if (panel === before) return;
+    this.keys.clear();
+    if (panel) {
+      if (this.isLocked) document.exitPointerLock();
+    } else this.capture();
+  }
 
   private onKeyUp = (event: KeyboardEvent) => {
     this.keys.delete(event.code);
@@ -129,7 +147,7 @@ export class Controls {
 
   private onPointerDown = (event: PointerEvent) => {
     if (this.isLocked) {
-      if (event.button === 0) this.session.press();
+      if (event.button === 0) this.toggle(() => this.session.press());
       return;
     }
     // The first click only takes the mouse. Touch and refused locks drag.

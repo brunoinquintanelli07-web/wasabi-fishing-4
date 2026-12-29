@@ -3,21 +3,43 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { MathUtils, PerspectiveCamera, type Camera, type Group, type Scene, type Texture, type WebGLRenderer } from "three";
+import type { SoundSystem } from "@/features/audio/SoundSystem";
+import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
 import { PLAYER_LAYER, Rig } from "./Rig";
 import type { FishingSession, Place } from "./session";
 
+export interface World {
+  root: Group;
+  environment: Texture;
+  update: (time: number, delta: number, camera: Camera) => void;
+  /** Compiles every shader without blocking the page. */
+  prepare: (scene: Scene, camera: Camera) => Promise<unknown>;
+  splash: (x: number, z: number, strength: number) => void;
+  setRadio: (isOn: boolean) => void;
+  /** Turns the wheel of the casino until a section is at the top. */
+  spinWheel: (section: number, seconds: number) => void;
+}
+
+/** What the map panel draws. */
+export interface Chart {
+  bounds: Rect;
+  /** Negative in the water. */
+  shoreDistance: (x: number, z: number) => number;
+  building: Rect;
+  rooms: Rect[];
+  dock: Rect[];
+}
+
 /** Everything the game needs from a scene. */
 export interface SceneDefinition extends Place {
-  createWorld: (renderer: WebGLRenderer) => {
-    root: Group;
-    environment: Texture;
-    update: (time: number) => void;
-    splash: (x: number, z: number, strength: number) => void;
-  };
+  createWorld: (renderer: WebGLRenderer, music: SoundSystem["music"]) => World;
   spawn: { x: number; z: number; lookAt: readonly [number, number, number] };
   canStand: (x: number, z: number) => boolean;
   floorHeight: (x: number, z: number) => number;
+  chart: Chart;
+  /** Where the music comes from. */
+  sounds: ConstructorParameters<typeof SoundSystem>[0];
   fog: { color: string; near: number; far: number };
   environmentIntensity: number;
 }
@@ -41,6 +63,7 @@ class Walker {
   private readonly speed = { x: 0, z: 0 };
   private height: number;
   private steps = 0;
+  private groove = 0;
   private readonly scene: SceneDefinition;
   readonly position: { x: number; z: number };
 
@@ -61,6 +84,7 @@ class Walker {
     controls.update(delta);
     const isStill = session.isAnchored || session.getView().panel !== null;
     const move = isStill ? { x: 0, y: 0 } : controls.move();
+    if (move.x || move.y) session.stopDancing();
     const sin = Math.sin(controls.yaw);
     const cos = Math.cos(controls.yaw);
     const goalX = (move.x * cos - move.y * sin) * WALK_SPEED;
@@ -81,8 +105,16 @@ class Walker {
     this.steps += pace * delta * 5.4;
     this.height = MathUtils.damp(this.height, scene.floorHeight(position.x, position.z), 12, delta);
     const bob = Math.abs(Math.sin(this.steps)) * 0.028 * Math.min(1, pace / WALK_SPEED);
-    camera.position.set(position.x, this.height + EYES + bob, position.z);
-    camera.rotation.set(controls.pitch, controls.yaw, 0, "YXZ");
+    // Dancing moves the head with the beat.
+    this.groove = MathUtils.damp(this.groove, session.getView().isDancing ? 1 : 0, 5, delta);
+    const beat = session.sounds.music.beat * Math.PI;
+    const sway = Math.sin(beat) * 0.07 * this.groove;
+    camera.position.set(
+      position.x + sway * cos,
+      this.height + EYES + bob - Math.abs(Math.cos(beat)) * 0.06 * this.groove,
+      position.z - sway * sin,
+    );
+    camera.rotation.set(controls.pitch, controls.yaw, -sway * 0.35, "YXZ");
     session.player.set(position.x, this.height, position.z);
     session.heading.set(-sin, 0, -cos);
     return pace;
@@ -93,15 +125,17 @@ interface StageProps {
   definition: SceneDefinition;
   session: FishingSession;
   controls: RefObject<Controls | null>;
+  /** The scene can be drawn without pauses. */
+  onReady: () => void;
 }
 
 /** World, player and rig, advanced together on every frame. */
-export function Stage({ definition, session, controls }: StageProps) {
+export function Stage({ definition, session, controls, onReady }: StageProps) {
   const scene = useThree((state) => state.scene);
   const renderer = useThree((state) => state.gl);
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
-  const [world] = useState(() => definition.createWorld(renderer));
+  const [world] = useState(() => definition.createWorld(renderer, session.sounds.music));
   const [isStill] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -111,8 +145,22 @@ export function Stage({ definition, session, controls }: StageProps) {
   useEffect(() => dress(scene, camera, definition), [scene, camera, definition]);
   useEffect(() => fit(camera, size.width / size.height), [camera, size]);
   useEffect(() => {
+    let isCurrent = true;
+    world.prepare(scene, camera).catch(console.error).finally(() => isCurrent && onReady());
+    return () => {
+      isCurrent = false;
+    };
+  }, [world, scene, camera, onReady]);
+  useEffect(() => {
     if (controls.current) walker.faceSpawn(controls.current);
   }, [controls, walker]);
+
+  useEffect(() => {
+    const { sounds } = session;
+    const show = () => world.setRadio(sounds.getView().isOn);
+    show();
+    return sounds.subscribe(show);
+  }, [session, world]);
 
   useFrame(({ clock }, frame) => {
     if (!controls.current) return;
@@ -122,7 +170,8 @@ export function Stage({ definition, session, controls }: StageProps) {
     camera.updateMatrixWorld();
     session.update(delta);
     rig.update(delta, camera, isStill ? 0 : speed);
-    world.update(clock.elapsedTime);
+    session.sounds.update(clock.elapsedTime, session.player, session.heading);
+    world.update(clock.elapsedTime, delta, camera);
   });
 
   return (

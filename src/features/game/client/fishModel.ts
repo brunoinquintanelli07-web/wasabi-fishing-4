@@ -28,9 +28,13 @@ async function loadDrawing(src: string) {
 
 /**
  * Turns the drawing of a species into a solid fish: its body is inflated and the
- * fins stay flat. Length is 1, head towards -x.
+ * fins stay flat. Length is 1, head towards -x. `prepare` may adapt the material.
  */
-export async function createFish(src: string, time: IUniform<number>): Promise<Mesh> {
+export async function createFish(
+  src: string,
+  time: IUniform<number>,
+  prepare: (material: MeshPhysicalMaterial) => void = () => {},
+): Promise<Mesh> {
   const { canvas, context } = await loadDrawing(src);
   const { width, height } = canvas;
   const { data } = context.getImageData(0, 0, width, height);
@@ -99,6 +103,7 @@ export async function createFish(src: string, time: IUniform<number>): Promise<M
         transformed.z += sin(time * 9.0 - position.x * 5.0) * back * back * 0.22;`,
       );
   };
+  prepare(material);
   const mesh = new Mesh(geometry, material);
   mesh.addEventListener("removed", () => {
     geometry.dispose();

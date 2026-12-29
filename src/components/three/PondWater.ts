@@ -5,6 +5,7 @@ import {
   Vector3,
   Vector4,
   type IUniform,
+  type Object3D,
 } from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 
@@ -127,6 +128,9 @@ interface PondWaterOptions {
  * drawn with, so it stays in place in between. Ripples animate on every frame.
  */
 export class PondWater extends Reflector {
+  /** Objects that are too far inside to be reflected. */
+  readonly unreflected: Object3D[] = [];
+
   constructor(options: PondWaterOptions) {
     super(new PlaneGeometry(options.size, options.size), {
       color: options.color,
@@ -152,7 +156,10 @@ export class PondWater extends Reflector {
       lastView.copy(camera.matrixWorld);
       if (++frame >= interval || resized) {
         frame = 0;
+        const shown = this.unreflected.filter(({ visible }) => visible);
+        for (const object of shown) object.visible = false;
         drawReflection.apply(this, args);
+        for (const object of shown) object.visible = true;
       }
     };
   }

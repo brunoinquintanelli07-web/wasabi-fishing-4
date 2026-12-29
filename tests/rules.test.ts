@@ -18,9 +18,14 @@ import {
 } from "../src/features/game/fight.ts";
 import {
   canStand,
+  facesDoor,
+  FISHING_SPOTS,
   isFishable,
+  isIndoors,
   isOnDock,
   SPAWN,
+  spotAt,
+  VENUES,
 } from "../src/features/scenes/cafe-del-bosque/layout.ts";
 import { createRandom } from "../src/components/three/noise.ts";
 
@@ -172,11 +177,60 @@ test("every species has its row in the database and its drawing", () => {
   }
 });
 
+/** Every place that a player can walk to from where the game starts. */
+function walkEverywhere() {
+  const step = 0.1;
+  const key = (i: number, j: number) => `${i},${j}`;
+  const seen = new Set([key(0, 0)]);
+  const queue = [[0, 0]];
+  const places: [number, number][] = [];
+  while (queue.length) {
+    const [i, j] = queue.pop()!;
+    places.push([SPAWN.x + i * step, SPAWN.z + j * step]);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = key(i + di, j + dj);
+      if (seen.has(next) || !canStand(SPAWN.x + (i + di) * step, SPAWN.z + (j + dj) * step)) continue;
+      seen.add(next);
+      queue.push([i + di, j + dj]);
+    }
+  }
+  return places;
+}
+
+test("every establishment and fishing spot is reached on foot", () => {
+  const places = walkEverywhere();
+  for (const { kind, x, z, radius } of VENUES) {
+    assert.ok(places.some((place) => Math.hypot(place[0] - x, place[1] - z) < radius * 0.8), kind);
+  }
+  const longest = RODS[RODS.length - 1].reach;
+  for (const { id, x, z, radius } of FISHING_SPOTS) {
+    assert.ok(isFishable(x, z), id);
+    assert.equal(spotAt(x + radius * 0.9, z)?.id, id);
+    const isReached = places.some(([px, pz]) => isOnDock(px, pz) && Math.hypot(px - x, pz - z) < longest);
+    assert.ok(isReached, id);
+  }
+  // The only way in is the door.
+  const crossings = places.filter(([x, z]) => Math.abs(z + 4.9) < 0.06 && x > 4.9 && x < 7.7);
+  assert.ok(crossings.length > 0 && crossings.every(([x]) => x > 5.5 && x < 7));
+  assert.ok(!isIndoors(6.3, -4) && isIndoors(6.3, -6) && isIndoors(0, -2) && isIndoors(9, -2));
+  assert.ok(facesDoor(6.3, -9) && !facesDoor(0, -2) && !facesDoor(-9, -14));
+});
+
+test("a fishing spot favours its own species", () => {
+  const share = (spot?: (typeof FISHING_SPOTS)[number]) => {
+    const chances = biteChances("mojarra", 18, spot);
+    const total = chances.reduce((sum, it) => sum + it.chance, 0);
+    return chances.find((it) => it.species.id === "surubi")!.chance / total;
+  };
+  const deep = FISHING_SPOTS.find((spot) => spot.id === "pozo");
+  assert.ok(share(deep) > share() * 1.5);
+});
+
 test("players stay on the dock and only fish from it", () => {
   assert.ok(canStand(SPAWN.x, SPAWN.z));
   assert.ok(canStand(6.4, 6), "walkway");
   assert.ok(!canStand(2, 8), "water");
-  assert.ok(!canStand(6.4, -8), "behind the wall");
+  assert.ok(!canStand(4.9, -3), "the wall between the bay and the casino");
   assert.ok(isOnDock(6.4, 6));
   assert.ok(!isOnDock(6.4, -3), "inside the café");
   assert.ok(isFishable(0, 10));

@@ -18,12 +18,13 @@ const LABELS: Record<Phase, string> = {
 
 interface TouchControlsProps {
   phase: Phase;
+  isIndoors: boolean;
   session: FishingSession;
   controls: RefObject<Controls | null>;
 }
 
 /** Joystick to walk and one button to fish. Dragging the scene looks around. */
-export function TouchControls({ phase, session, controls }: TouchControlsProps) {
+export function TouchControls({ phase, isIndoors, session, controls }: TouchControlsProps) {
   const knob = useRef<HTMLSpanElement>(null);
 
   const push = (event: PointerEvent<HTMLDivElement>) => {
@@ -60,20 +61,22 @@ export function TouchControls({ phase, session, controls }: TouchControlsProps) 
       >
         <span ref={knob} />
       </div>
-      <button
-        type="button"
-        className={styles.action}
-        data-urgent={phase === "bite" || undefined}
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          session.press();
-        }}
-        onPointerUp={() => session.release()}
-        onPointerCancel={() => session.release()}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        {LABELS[phase]}
-      </button>
+      {!isIndoors && (
+        <button
+          type="button"
+          className={styles.action}
+          data-urgent={phase === "bite" || undefined}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            session.press();
+          }}
+          onPointerUp={() => session.release()}
+          onPointerCancel={() => session.release()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          {LABELS[phase]}
+        </button>
+      )}
     </div>
   );
 }

@@ -177,7 +177,10 @@ function instances(
   castShadow: boolean,
   tinted: boolean,
 ) {
+  // Those in front of the café go first, so the rest can be left out.
+  placements.sort((a, b) => b.position.z - a.position.z);
   const mesh = new InstancedMesh(geometry, material, placements.length);
+  mesh.userData.inFront = placements.filter(({ position }) => position.z > -3).length;
   const matrix = new Matrix4();
   const rotation = new Quaternion();
   placements.forEach((placement, i) => {
@@ -449,6 +452,15 @@ function createFloatingLeaves(materials: Materials) {
     });
   }
   return new Mesh(batch.build(), materials.trim);
+}
+
+/** From inside the café only the plants in front of it can be seen. */
+export function trimVegetation(vegetation: Group, isInside: boolean) {
+  for (const mesh of vegetation.children) {
+    if (mesh instanceof InstancedMesh) {
+      mesh.count = isInside ? mesh.userData.inFront : mesh.instanceMatrix.count;
+    }
+  }
 }
 
 export function createVegetation(materials: Materials): Group {

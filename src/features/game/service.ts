@@ -1,7 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import type { Player } from "@/features/players/session";
-import { isFishable, isOnDock } from "@/features/scenes/cafe-del-bosque/layout";
+import { isFishable, isOnDock, spotAt } from "@/features/scenes/cafe-del-bosque/layout";
 import type { AvailableSceneId } from "@/features/scenes/registry";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { retrieveLength, rollAttack, rollBite, strikeWindow } from "./bite";
@@ -30,9 +30,9 @@ const NEVER_MS = 2 ** 31 - 1;
 /** Where each scene lets players fish. */
 const WATERS: Record<
   AvailableSceneId,
-  { isOnDock: typeof isOnDock; isFishable: typeof isFishable }
+  { isOnDock: typeof isOnDock; isFishable: typeof isFishable; spotAt: typeof spotAt }
 > = {
-  "cafe-del-bosque": { isOnDock, isFishable },
+  "cafe-del-bosque": { isOnDock, isFishable, spotAt },
 };
 
 const REJECTIONS: Record<string, string> = {
@@ -144,12 +144,13 @@ export const handlers: Handlers = {
     }
 
     const random = () => randomInt(2 ** 32) / 2 ** 32;
+    const spot = water.spotAt(to[0], to[1]);
     const roll = () => {
       if (!bait.isLure) {
-        const bite = rollBite(bait, distance, random);
+        const bite = rollBite(bait, distance, random, spot);
         return { ...bite, distance, after: null, window: strikeWindow(bite.species) };
       }
-      const attack = rollAttack(bait, distance, retrieveLength(from, to, water.isFishable), random);
+      const attack = rollAttack(bait, distance, retrieveLength(from, to, water.isFishable), random, spot);
       return {
         ...attack,
         distance: distance - (attack.after ?? 0),

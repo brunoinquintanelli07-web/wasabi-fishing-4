@@ -2,19 +2,9 @@
 
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
-import { FishMark } from "@/components/icons";
 import type { GameProps } from "@/features/game/client/Game";
+import { Loading } from "@/features/game/client/Loading";
 import type { AvailableSceneId } from "./registry";
-import styles from "./SceneView.module.css";
-
-function Loading() {
-  return (
-    <p className={styles.loading} role="status">
-      <FishMark />
-      Preparando el muelle…
-    </p>
-  );
-}
 
 /** Each scene is its own chunk, downloaded only when the player opens it. */
 const VIEWS: Record<AvailableSceneId, ComponentType<GameProps>> = {

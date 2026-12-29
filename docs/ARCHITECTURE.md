@@ -5,7 +5,7 @@
 | Ruta | Contenido |
 | --- | --- |
 | `src/app/` | Rutas, layouts y estilos globales. Sin lógica de juego. |
-| `src/features/<dominio>/` | Código de un dominio: `auth`, `diary`, `game`, `players`, `scenes` y `scoreboard`. |
+| `src/features/<dominio>/` | Código de un dominio: `audio`, `auth`, `diary`, `game`, `players`, `scenes`, `scoreboard` y `venues`. |
 | `src/components/` | Piezas de interfaz compartidas. |
 | `src/components/three/` | Piezas 3D compartidas entre escenarios. |
 | `src/lib/supabase/` | Cliente de Supabase, solo para el servidor. |
@@ -35,6 +35,23 @@
 - `layout.ts` no importa Three.js: el servidor lo usa para comprobar desde dónde y hacia dónde se lanza.
 - Cada escenario entrega una `SceneDefinition` a `Game`, que aporta cámara, controles, caña, HUD y paneles.
 - Los elementos sin referencia fotográfica se modelan como provisionales, en componentes separados y fáciles de reemplazar.
+
+## Interior y establecimientos
+
+- `src/features/venues/` tiene los locales que cualquier escenario puede usar. `plans.ts` guarda medidas, obstáculos y puntos de uso, sin Three.js. Los demás archivos construyen el modelo alrededor de su propio origen.
+- Para poner un local en otro mapa: ubicarlo con `placeVenue` en su `layout.ts` e instalar el modelo con `installVenue`.
+- `VENUES` dice dónde responde la tecla F y qué abre. `FishingSession.use()` decide la acción.
+- Las luces de adentro no son luces de Three.js. `LampLighting` las agrega solo a los materiales del interior, así el bosque no las calcula. Admite 16; cada una ilumina solo su habitación.
+- La única puerta separa los dos lados: `world.ts` dibuja solo el que se ve. `facesDoor` e `isIndoors` lo deciden.
+- `Figure` crea personas con esqueleto. Las de la misma contextura comparten el cuerpo; la ropa se recorta en el shader.
+- `Stage` compila los shaders en paralelo (`World.prepare`) antes de mostrar la escena.
+- `FISHING_SPOTS` marca los rincones de la laguna. El servidor multiplica ahí la probabilidad de sus especies.
+
+## Música
+
+- `src/features/audio/composer.ts` compone y sintetiza las canciones de la radio y del boliche. Son originales del juego.
+- Cada jugador puede agregar canciones de su computadora. Quedan en su navegador (IndexedDB): no se suben al servidor ni al repositorio.
+- No agregar al repositorio música de otros autores sin su autorización.
 
 ## Juego
 

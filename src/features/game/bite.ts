@@ -5,7 +5,7 @@ import {
   type BaitId,
   type Species,
 } from "./catalog.ts";
-import type { Point } from "./types.ts";
+import type { FishingSpot, Point } from "./types.ts";
 
 export interface Bite {
   species: Species;
@@ -14,14 +14,17 @@ export interface Bite {
   delay: number;
 }
 
-/** Relative chance of each species for a bait and a distance from the dock. */
-export function biteChances(baitId: BaitId, distance: number) {
+/** How much more a species bites in its favourite corners. */
+const FAVOURITE = 2.5;
+
+/** Relative chance of each species for a bait, a distance from the dock and a fishing spot. */
+export function biteChances(baitId: BaitId, distance: number, spot?: Pick<FishingSpot, "favours">) {
   return SPECIES.map((species) => {
     // Appears gradually, over the three metres before its distance.
     const reached = Math.min(1, Math.max(0, (distance - species.distance) / 3 + 1));
     return {
       species: species as Species,
-      chance: RARITY_WEIGHT[species.rarity] * species.baits[baitId] * reached,
+      chance: RARITY_WEIGHT[species.rarity] * species.baits[baitId] * reached * (spot?.favours.includes(species.id) ? FAVOURITE : 1),
     };
   });
 }
@@ -31,8 +34,9 @@ export function rollBite(
   bait: Bait,
   distance: number,
   random: () => number,
+  spot?: FishingSpot,
 ): Bite {
-  const chances = biteChances(bait.id as BaitId, distance);
+  const chances = biteChances(bait.id as BaitId, distance, spot);
   let ticket = random() * chances.reduce((sum, { chance }) => sum + chance, 0);
   const winner =
     chances.find(({ chance }) => (ticket -= chance) < 0) ?? chances[0];
@@ -86,11 +90,12 @@ export function rollAttack(
   distance: number,
   length: number,
   random: () => number,
+  spot?: FishingSpot,
 ): Attack {
   const metres = 1 + Math.log(1 - random()) / Math.log(1 - ATTACK_PER_METRE);
   const after = Math.round(metres * 100) / 100;
   const isAttacked = after <= length && distance - after >= NEAREST_ATTACK;
-  const { species, grams } = rollBite(bait, isAttacked ? distance - after : distance, random);
+  const { species, grams } = rollBite(bait, isAttacked ? distance - after : distance, random, spot);
   return { species, grams, after: isAttacked ? after : null };
 }
 

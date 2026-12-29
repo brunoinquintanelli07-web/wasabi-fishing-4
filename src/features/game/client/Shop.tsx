@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CoinIcon } from "@/components/icons";
 import buttons from "@/components/button.module.css";
 import { FishIllustration } from "@/features/scoreboard/FishIllustration";
@@ -8,65 +8,98 @@ import { BAITS, findSpecies, illustrationOf, pictureOf, RODS, SPECIES, type Rod 
 import type { FishingSession, View } from "./session";
 import styles from "./Shop.module.css";
 
-const TABS = [
-  { id: "fish", label: "Peces" },
-  { id: "baits", label: "Carnadas" },
-  { id: "rods", label: "Cañas" },
-] as const;
-
 interface ShopProps {
   view: View;
   session: FishingSession;
 }
 
-/** Inventory and shop together: each tab shows what you have and what you can buy. */
-export function Shop({ view, session }: ShopProps) {
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("fish");
-  const { game } = view;
+/** The shop sells and the backpack equips: the same lists serve both. */
+type Mode = "buy" | "equip";
 
+export function FishMarket(props: ShopProps) {
+  return (
+    <Frame title="Pescadería" view={props.view}>
+      <Fish {...props} canSell />
+    </Frame>
+  );
+}
+
+export function TackleShop(props: ShopProps) {
+  const [tab, setTab] = useState("baits");
+  return (
+    <Frame title="Tienda de pesca" view={props.view} tabs={{ baits: "Carnadas", rods: "Cañas" }} tab={tab} onTab={setTab}>
+      {tab === "baits" ? <Baits {...props} mode="buy" /> : <Rods {...props} mode="buy" />}
+    </Frame>
+  );
+}
+
+export function Backpack(props: ShopProps) {
+  const [tab, setTab] = useState("fish");
+  return (
+    <Frame title="Mochila" view={props.view} tabs={{ fish: "Peces", baits: "Carnadas", rods: "Cañas" }} tab={tab} onTab={setTab}>
+      {tab === "fish" && <Fish {...props} />}
+      {tab === "baits" && <Baits {...props} mode="equip" />}
+      {tab === "rods" && <Rods {...props} mode="equip" />}
+    </Frame>
+  );
+}
+
+interface FrameProps {
+  title: string;
+  view: View;
+  tabs?: Record<string, string>;
+  tab?: string;
+  onTab?: (tab: string) => void;
+  children: ReactNode;
+}
+
+function Frame({ title, view, tabs, tab, onTab, children }: FrameProps) {
+  const { game } = view;
   return (
     <>
-      <h2 className={styles.title}>Mochila y tienda</h2>
+      <h2 className={styles.title}>{title}</h2>
       <p className={styles.money}>
         <CoinIcon />
         Tenés <strong>{formatCoins(game.coins)}</strong>
       </p>
-      <div role="group" aria-label="Secciones" className={styles.tabs}>
-        {TABS.map(({ id, label }) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
-            {label}
-            {id === "fish" && game.fish.length > 0 && ` (${game.fish.length})`}
-          </button>
-        ))}
-      </div>
+      {tabs && (
+        <div role="group" aria-label="Secciones" className={styles.tabs}>
+          {Object.entries(tabs).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => onTab?.(id)}>
+              {label}
+              {id === "fish" && game.fish.length > 0 && ` (${game.fish.length})`}
+            </button>
+          ))}
+        </div>
+      )}
       {/* Repeated here because the panel covers the messages of the game. */}
       {view.message && (
         <p role="status" className={styles.message} data-bad={view.message.bad || undefined}>
           {view.message.text}
         </p>
       )}
-      {tab === "fish" && <Fish view={view} session={session} />}
-      {tab === "baits" && <Baits view={view} session={session} />}
-      {tab === "rods" && <Rods view={view} session={session} />}
+      {children}
     </>
   );
 }
 
-function Fish({ view, session }: ShopProps) {
+function Fish({ view, session, canSell }: ShopProps & { canSell?: boolean }) {
   const { fish } = view.game;
   if (fish.length === 0) {
     return (
       <p className={styles.note}>
-        Tu mochila está vacía. Lo que pesques aparece acá para venderlo.
+        {canSell ? "No trajiste ningún pez. Volvé cuando pesques algo." : "No hay peces. Lo que pesques aparece acá y se vende en la pescadería."}
       </p>
     );
   }
   const total = fish.reduce((sum, { value }) => sum + value, 0);
   return (
     <>
-      <button type="button" className={`${buttons.button} ${styles.sellAll}`} disabled={view.busy} onClick={() => session.sell()}>
-        Vender todo por {formatCoins(total)}
-      </button>
+      {canSell && (
+        <button type="button" className={`${buttons.button} ${styles.sellAll}`} disabled={view.busy} onClick={() => session.sell()}>
+          Vender todo por {formatCoins(total)}
+        </button>
+      )}
       <ul className={styles.list}>
         {fish.map((entry) => (
           <li key={entry.id} className={styles.fish}>
@@ -75,9 +108,13 @@ function Fish({ view, session }: ShopProps) {
               <p className={styles.name}>{findSpecies(entry.speciesId)?.name}</p>
               <p>{formatWeight(entry.grams)}</p>
             </div>
-            <button type="button" className={`${buttons.button} ${styles.small}`} disabled={view.busy} onClick={() => session.sell([entry.id])}>
-              Vender por {entry.value}
-            </button>
+            {canSell ? (
+              <button type="button" className={`${buttons.button} ${styles.small}`} disabled={view.busy} onClick={() => session.sell([entry.id])}>
+                Vender por {entry.value}
+              </button>
+            ) : (
+              <span>Vale {entry.value}</span>
+            )}
           </li>
         ))}
       </ul>
@@ -85,12 +122,13 @@ function Fish({ view, session }: ShopProps) {
   );
 }
 
-function Baits({ view, session }: ShopProps) {
+function Baits({ view, session, mode }: ShopProps & { mode: Mode }) {
   const { game, busy } = view;
   return (
     <ul className={styles.list}>
       {BAITS.map((bait) => {
         const isFree = "unlimited" in bait;
+        if (mode === "buy" ? isFree : !isFree && !game.baits[bait.id]) return null;
         const quantity = game.baits[bait.id] ?? 0;
         const isUsed = game.baitId === bait.id;
         const cost = bait.price * bait.pack;
@@ -110,13 +148,13 @@ function Baits({ view, session }: ShopProps) {
               {isUsed ? (
                 <span className={styles.used}>En uso</span>
               ) : (
-                (isFree || quantity > 0) && (
+                mode === "equip" && (
                   <button type="button" className={`${buttons.quiet} ${styles.small}`} disabled={busy} onClick={() => session.equipBait(bait.id)}>
                     Usar
                   </button>
                 )
               )}
-              {!isFree && (
+              {mode === "buy" && (
                 <button type="button" className={`${buttons.button} ${styles.small}`} disabled={busy || game.coins < cost} onClick={() => session.buyBait(bait.id)}>
                   {bait.pack} por {formatCoins(cost)}
                 </button>
@@ -139,12 +177,13 @@ function Picture({ id }: { id: string }) {
 
 const STRONGEST = RODS[RODS.length - 1];
 
-function Rods({ view, session }: ShopProps) {
+function Rods({ view, session, mode }: ShopProps & { mode: Mode }) {
   const { game, busy } = view;
   return (
     <ul className={`${styles.list} ${styles.rods}`}>
       {RODS.map((rod) => {
         const isOwned = game.rods.includes(rod.id);
+        if (mode === "equip" && !isOwned) return null;
         const isUsed = game.rodId === rod.id;
         return (
           <li key={rod.id} className={styles.item} aria-current={isUsed || undefined}>
@@ -157,6 +196,8 @@ function Rods({ view, session }: ShopProps) {
             <div className={styles.actions}>
               {isUsed ? (
                 <span className={styles.used}>En uso</span>
+              ) : isOwned && mode === "buy" ? (
+                <span className={styles.used}>Ya es tuya</span>
               ) : isOwned ? (
                 <button type="button" className={`${buttons.quiet} ${styles.small}`} disabled={busy} onClick={() => session.equipRod(rod.id)}>
                   Usar

@@ -21,6 +21,10 @@
   animation: slide-in 380ms var(--glide) both;
 }
 
+.panel[data-wide] {
+  width: min(62rem, 100% - 2 * var(--edge));
+}
+
 .panel:focus {
   outline: none;
 }

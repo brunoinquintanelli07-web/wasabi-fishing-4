@@ -16,6 +16,9 @@ interface SurfaceOptions {
   color: (point: Vector3, normal: Vector3) => Color;
 }
 
+/** Cells per side of the blocks that share a list of limbs. */
+const BLOCK = 6;
+
 /**
  * Skins a set of limbs with one smooth surface (naive surface nets). It gives
  * hands soft joints, which separate cylinders cannot.
@@ -27,9 +30,9 @@ export function skinLimbs(limbs: Limb[], options: SurfaceOptions): BufferGeometr
     return { from, axis, length: axis.lengthSq() || 1e-9, startRadius, grow: endRadius - startRadius };
   });
 
-  const field = (x: number, y: number, z: number) => {
+  const field = (x: number, y: number, z: number, nearby: typeof parts) => {
     let distance = 1;
-    for (const { from, axis, length, startRadius, grow } of parts) {
+    for (const { from, axis, length, startRadius, grow } of nearby) {
       const px = x - from.x;
       const py = y - from.y;
       const pz = z - from.z;
@@ -57,11 +60,28 @@ export function skinLimbs(limbs: Limb[], options: SurfaceOptions): BufferGeometr
   const nz = Math.ceil((max.z - min.z) / cell) + 1;
   const at = (i: number, j: number, k: number) => i + nx * (j + ny * k);
 
-  const values = new Float32Array(nx * ny * nz);
+  // Only the limbs near a block of cells can shape the skin inside it.
+  const blocksX = Math.ceil(nx / BLOCK);
+  const blocksY = Math.ceil(ny / BLOCK);
+  const blocks: (typeof parts)[] = [];
+  const reach = (BLOCK * cell * Math.sqrt(3)) / 2 + blend + cell * 2;
+  for (let z = 0; z < nz; z += BLOCK)
+    for (let y = 0; y < ny; y += BLOCK)
+      for (let x = 0; x < nx; x += BLOCK) {
+        const half = BLOCK / 2;
+        const [cx, cy, cz] = [min.x + (x + half) * cell, min.y + (y + half) * cell, min.z + (z + half) * cell];
+        blocks.push(parts.filter((part) => field(cx, cy, cz, [part]) < reach));
+      }
+  const nearbyOf = (i: number, j: number, k: number) =>
+    blocks[Math.floor(i / BLOCK) + blocksX * (Math.floor(j / BLOCK) + blocksY * Math.floor(k / BLOCK))];
+
+  const values = new Float32Array(nx * ny * nz).fill(1);
   for (let k = 0; k < nz; k++)
     for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++)
-        values[at(i, j, k)] = field(min.x + i * cell, min.y + j * cell, min.z + k * cell);
+      for (let i = 0; i < nx; i++) {
+        const nearby = nearbyOf(i, j, k);
+        if (nearby.length) values[at(i, j, k)] = field(min.x + i * cell, min.y + j * cell, min.z + k * cell, nearby);
+      }
 
   const positions: number[] = [];
   const normals: number[] = [];
@@ -74,6 +94,13 @@ export function skinLimbs(limbs: Limb[], options: SurfaceOptions): BufferGeometr
   for (let k = 0; k < nz - 1; k++)
     for (let j = 0; j < ny - 1; j++)
       for (let i = 0; i < nx - 1; i++) {
+        const nearby = nearbyOf(i, j, k);
+        if (!nearby.length) continue;
+        let inner = 0;
+        for (let corner = 0; corner < 8; corner++) {
+          if (values[at(i + (corner & 1), j + ((corner >> 1) & 1), k + (corner >> 2))] < 0) inner++;
+        }
+        if (inner === 0 || inner === 8) continue;
         // The vertex of a cell is the average of where its edges cross the skin.
         let crossings = 0;
         point.set(0, 0, 0);
@@ -93,15 +120,14 @@ export function skinLimbs(limbs: Limb[], options: SurfaceOptions): BufferGeometr
             crossings++;
           }
         }
-        if (!crossings) continue;
         point.divideScalar(crossings);
         point.set(min.x + (i + point.x) * cell, min.y + (j + point.y) * cell, min.z + (k + point.z) * cell);
         const e = cell * 0.5;
         normal
           .set(
-            field(point.x + e, point.y, point.z) - field(point.x - e, point.y, point.z),
-            field(point.x, point.y + e, point.z) - field(point.x, point.y - e, point.z),
-            field(point.x, point.y, point.z + e) - field(point.x, point.y, point.z - e),
+            field(point.x + e, point.y, point.z, nearby) - field(point.x - e, point.y, point.z, nearby),
+            field(point.x, point.y + e, point.z, nearby) - field(point.x, point.y - e, point.z, nearby),
+            field(point.x, point.y, point.z + e, nearby) - field(point.x, point.y, point.z - e, nearby),
           )
           .normalize();
         vertexOf[at(i, j, k)] = positions.length / 3;

@@ -3,6 +3,7 @@ import {
   Color,
   Euler,
   Float32BufferAttribute,
+  Matrix3,
   Matrix4,
   Quaternion,
   Vector3,
@@ -173,6 +174,48 @@ export class GeometryBatch {
         else this.indices.push(centre, rim[s], rim[s + 1]);
       }
     }
+  }
+
+  /** Copies any other geometry, such as a sphere or a lathe. */
+  add(
+    geometry: BufferGeometry,
+    {
+      position = [0, 0, 0],
+      rotation = [0, 0, 0],
+      scale = [1, 1, 1],
+      color = "#ffffff",
+    }: Partial<Record<"position" | "rotation" | "scale", [number, number, number]>> & {
+      color?: ColorRepresentation;
+    } = {},
+  ) {
+    const matrix = new Matrix4().compose(
+      new Vector3(...position),
+      new Quaternion().setFromEuler(new Euler(...rotation)),
+      new Vector3(...scale),
+    );
+    const normalMatrix = new Matrix3().getNormalMatrix(matrix);
+    const tint = new Color(color);
+    const points = geometry.getAttribute("position");
+    const normals = geometry.getAttribute("normal");
+    const uv = geometry.getAttribute("uv");
+    const base = this.positions.length / 3;
+    for (let i = 0; i < points.count; i++) {
+      this.vertex(
+        new Vector3().fromBufferAttribute(points, i).applyMatrix4(matrix),
+        new Vector3().fromBufferAttribute(normals, i).applyMatrix3(normalMatrix).normalize(),
+        uv ? uv.getX(i) : 0,
+        uv ? uv.getY(i) : 0,
+        tint,
+      );
+    }
+    const index = geometry.getIndex();
+    const count = index ? index.count : points.count;
+    for (let i = 0; i < count; i++) this.indices.push(base + (index ? index.getX(i) : i));
+    geometry.dispose();
+  }
+
+  get isEmpty() {
+    return this.indices.length === 0;
   }
 
   build(): BufferGeometry {

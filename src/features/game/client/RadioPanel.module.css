@@ -1,0 +1,118 @@
+.title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  margin-bottom: 1rem;
+}
+
+.list {
+  display: grid;
+  gap: 0.375rem;
+  margin-block: 1.25rem;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border-radius: 1rem;
+}
+
+.list li[aria-current] {
+  background: var(--wasabi);
+}
+
+.song {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.remove {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  text-decoration: underline;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.1875rem;
+  height: 1.125rem;
+}
+
+.bars i {
+  width: 0.25rem;
+  height: 30%;
+  background: var(--nori);
+  border-radius: 0.125rem;
+}
+
+.list li[aria-current] .bars i {
+  height: 100%;
+  transform-origin: bottom;
+  animation: play 520ms ease-in-out infinite alternate;
+}
+
+.list li[aria-current] .bars i:nth-child(2) {
+  animation-duration: 380ms;
+}
+
+.list li[aria-current] .bars i:nth-child(3) {
+  animation-duration: 640ms;
+}
+
+@keyframes play {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+
+.add {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.add input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.add:focus-within {
+  outline: 3px solid var(--salmon);
+  outline-offset: 3px;
+}
+
+.error {
+  margin-top: 0.75rem;
+  padding: 0.5rem 1rem;
+  font-weight: 700;
+  background: var(--ginger);
+  border-radius: 1rem;
+}
+
+.note {
+  margin-top: 0.75rem;
+}

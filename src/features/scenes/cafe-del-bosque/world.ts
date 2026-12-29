@@ -1,27 +1,27 @@
 import {
   DirectionalLight,
+  Frustum,
   Group,
   HemisphereLight,
+  Matrix4,
   PMREMGenerator,
   Scene,
-  type Texture,
   type WebGLRenderer,
 } from "three";
 import { PondWater } from "@/components/three/PondWater";
 import { createSky } from "@/components/three/sky";
+import type { World } from "@/features/game/client/Stage";
+import { createRadio } from "@/features/venues/radio";
+import type { Music } from "@/features/venues/club";
 import { createBuilding } from "./building";
 import { createDock } from "./dock";
+import { createInterior } from "./interior";
+import { DOCK, facesDoor, isIndoors, RADIO } from "./layout";
 import { createMaterials } from "./materials";
+import { createFishingSpots } from "./spots";
 import { SUN } from "./sun";
 import { createTerrain } from "./terrain";
-import { createVegetation } from "./vegetation";
-
-export interface World {
-  root: Group;
-  environment: Texture;
-  update: (time: number) => void;
-  splash: (x: number, z: number, strength: number) => void;
-}
+import { createVegetation, trimVegetation } from "./vegetation";
 
 function createSun(): DirectionalLight {
   const sun = new DirectionalLight("#ffd7a3", 4);
@@ -37,7 +37,7 @@ function createSun(): DirectionalLight {
 }
 
 /** Builds the whole scene in code: there are no models or images to download. */
-export function createWorld(renderer: WebGLRenderer): World {
+export function createWorld(renderer: WebGLRenderer, music: Music): World {
   const time = { value: 0 };
   const materials = createMaterials(time);
   const root = new Group();
@@ -56,16 +56,32 @@ export function createWorld(renderer: WebGLRenderer): World {
   });
   water.position.set(4, 0, 12);
 
+  // The lights stay visible indoors: removing one would rebuild every shader.
   root.add(
-    createSky(SUN),
     new HemisphereLight("#c2d6ec", "#5a5432", 0.85),
     createSun(),
+  );
+  const outdoors = new Group();
+  const vegetation = createVegetation(materials);
+  outdoors.add(
+    createSky(SUN),
     createTerrain(),
     createBuilding(materials),
     createDock(materials),
-    createVegetation(materials),
+    vegetation,
+    createFishingSpots(materials),
     water,
   );
+  const radio = createRadio(materials.wood);
+  radio.root.position.set(RADIO.x, DOCK.platform.height, RADIO.z);
+  // Its front looks at the middle of the platform.
+  radio.root.rotation.y = -Math.PI / 2 - 0.35;
+  outdoors.add(radio.root);
+  const interior = createInterior(renderer, materials, music);
+  root.add(outdoors, interior.root);
+  water.unreflected.push(interior.root);
+  const frustum = new Frustum();
+  const projection = new Matrix4();
 
   // Nothing that casts a shadow moves, so one shadow pass is enough.
   renderer.shadowMap.autoUpdate = false;
@@ -74,10 +90,36 @@ export function createWorld(renderer: WebGLRenderer): World {
   return {
     root,
     environment,
-    update(seconds) {
+    async prepare(scene, camera) {
+      // The reflection on the water needs its own version of each shader.
+      root.remove(interior.root);
+      renderer.setRenderTarget(water.getRenderTarget());
+      renderer.compile(scene, camera);
+      renderer.setRenderTarget(null);
+      root.add(interior.root);
+      renderer.compile(scene, camera);
+      const programs = [...renderer.info.programs!] as unknown as { isReady: () => boolean }[];
+      while (!programs.every((program) => program.isReady())) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+    },
+    update(seconds, delta, camera) {
       time.value = seconds;
       water.update(seconds);
+      // Only the door joins both sides, so the hidden one is not drawn.
+      frustum.setFromProjectionMatrix(
+        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+      const { x, z } = camera.position;
+      const isInside = isIndoors(x, z);
+      const isDoorSeen = facesDoor(x, z) && interior.isDoorSeen(frustum);
+      trimVegetation(vegetation, isInside);
+      outdoors.visible = !isInside || isDoorSeen;
+      interior.root.visible = isInside || isDoorSeen;
+      if (interior.root.visible) interior.update(seconds, delta);
     },
+    setRadio: radio.setOn,
+    spinWheel: interior.spinWheel,
     splash: (x, z, strength) => water.splash(x, z, strength),
   };
 }
