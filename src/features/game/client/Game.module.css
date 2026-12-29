@@ -4,6 +4,16 @@
   inset: 0;
 }
 
+.game {
+  animation: appear 900ms ease-out both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Dragging looks around instead of scrolling. */
 .surface {
   touch-action: none;

@@ -5,7 +5,7 @@
 | Ruta | Contenido |
 | --- | --- |
 | `src/app/` | Rutas, layouts y estilos globales. Sin lógica de juego. |
-| `src/features/<dominio>/` | Código de un dominio: `auth`, `game`, `players`, `scenes` y `scoreboard`. |
+| `src/features/<dominio>/` | Código de un dominio: `auth`, `diary`, `game`, `players`, `scenes` y `scoreboard`. |
 | `src/components/` | Piezas de interfaz compartidas. |
 | `src/components/three/` | Piezas 3D compartidas entre escenarios. |
 | `src/lib/supabase/` | Cliente de Supabase, solo para el servidor. |
@@ -15,10 +15,20 @@
 | `tests/` | Reglas del juego, con el runner de Node. |
 | `src/config.ts` | Constantes del juego. |
 
+## Interfaz
+
+- `Screen` es el marco de todas las páginas. Cada sección tiene un color (`tone`), el mismo que su tarjeta en el menú.
+- Al navegar, la página nueva inunda la pantalla desde el punto del clic. Usa `<ViewTransition>` de React; `ClickPoint` guarda el punto y `globals.css` define la animación. Los botones Atrás y Adelante del navegador no la muestran.
+- `ScenePhoto` da el mismo nombre a la foto de un lugar en todas las páginas, por eso viaja del menú al mapa y al escenario.
+- `Pond` es el estanque del login y del menú: un canvas 2D sin dependencias (`pondSimulation.ts`).
+- Las animaciones se anulan con `prefers-reduced-motion`.
+- `public/equipo/` tiene una ilustración por caña y carnada, con su id como nombre. `public/lugares/` tiene las fotos.
+- Para agregar la foto de un lugar: copiarla a `public/lugares/` y completar `photo` en `registry.ts`.
+
 ## Escenarios
 
 - `src/features/scenes/registry.ts` contiene solo metadatos. El menú lo usa sin cargar Three.js.
-- `available: false` muestra un escenario como «Pendiente» y su ruta responde 404.
+- `available: false` muestra un escenario con «Imagen pendiente» y su ruta responde 404.
 - Cada escenario tiene su carpeta en `src/features/scenes/<id>/` y se carga bajo demanda desde `SceneView`.
 - Todo se genera por código: no hay modelos ni imágenes que descargar. `layout.ts` reúne las medidas, en metros, y la cámara.
 - El agua (`PondWater`) redibuja el reflejo cada dos cuadros si la cámara se mueve y cada tres si no. Las sombras se calculan una vez, porque los objetos no se mueven. Si algo que proyecta sombra empieza a moverse, hay que cambiarlo en `world.ts`.
@@ -40,6 +50,7 @@
 - `src/features/scoreboard/` contiene las consultas y las listas. Las páginas `/ranking` y `/historial` y el panel del juego usan las mismas.
 - `ScoreboardPanel` se muestra sobre la escena con P o con el botón, sin desmontar el juego. Pide datos nuevos a `/api/scoreboard` en cada apertura.
 - Los empates comparten posición. Un jugador con 0 puntos no tiene posición.
+- El diario (`/diario`) muestra todas las especies. El servidor envía la ilustración solo de las que el jugador ya pescó.
 - `species.illustration` es una ruta dentro de `public/`.
 
 ## Autenticación

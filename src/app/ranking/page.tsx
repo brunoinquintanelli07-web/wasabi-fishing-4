@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SubPage } from "@/components/SubPage";
+import { Screen } from "@/components/Screen";
 import { GAME_TITLE } from "@/config";
 import { requirePlayer } from "@/features/players/session";
 import { getRanking } from "@/features/scoreboard/queries";
@@ -12,8 +12,8 @@ export default async function RankingPage() {
   const ranking = await getRanking();
 
   return (
-    <SubPage player={player} title="Ranking">
+    <Screen tone="ginger" player={player} title="Ranking">
       <RankingList ranking={ranking} playerId={player.id} />
-    </SubPage>
+    </Screen>
   );
 }

@@ -1,8 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { CoinIcon, StarIcon } from "@/components/icons";
 import { FishIllustration } from "@/features/scoreboard/FishIllustration";
 import { formatWeight } from "@/features/scoreboard/format";
-import { findBait, findRod, findSpecies, illustrationOf } from "../catalog";
+import { findBait, findRod, findSpecies, illustrationOf, pictureOf } from "../catalog";
 import styles from "./Hud.module.css";
 import type { FishingSession, Phase, View } from "./session";
 
@@ -43,10 +45,12 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
         </Link>
         <dl className={styles.wallet}>
           <div>
+            <CoinIcon />
             <dt>Wasabi Coins</dt>
             <dd data-testid="coins">{number.format(game.coins)}</dd>
           </div>
           <div>
+            <StarIcon />
             <dt>Puntos</dt>
             <dd data-testid="points">{number.format(game.points)}</dd>
           </div>
@@ -62,9 +66,11 @@ export function Hud({ view, session, surface, onToggle }: HudProps) {
       </div>
 
       <button type="button" className={styles.gear} aria-keyshortcuts="Q" aria-label={`Cambiar carnada. Caña: ${rod.name}. Carnada: ${bait.name}`} onClick={() => session.nextBait()}>
+        <Image src={pictureOf(rod.id)} alt="" width={96} height={56} />
         <span className={styles.rod}>{rod.name}</span>
+        {/* The key replays the small jump when the bait changes. */}
+        <Image key={bait.id} src={pictureOf(bait.id)} alt="" width={96} height={56} className={styles.bait} />
         <span>
-          <i style={{ background: bait.color }} />
           {bait.name}
           {!bait.unlimited && ` × ${game.baits[game.baitId] ?? 0}`} <kbd>Q</kbd>
         </span>

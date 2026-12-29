@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Dela_Gothic_One, Zen_Kaku_Gothic_New } from "next/font/google";
+import { ClickPoint } from "@/components/ClickPoint";
 import { GAME_TAGLINE, GAME_TITLE } from "@/config";
 import "./globals.css";
 
@@ -26,7 +27,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es" className={`${display.variable} ${body.variable}`}>
-      <body>{children}</body>
+      <body>
+        <ClickPoint />
+        {children}
+      </body>
     </html>
   );
 }

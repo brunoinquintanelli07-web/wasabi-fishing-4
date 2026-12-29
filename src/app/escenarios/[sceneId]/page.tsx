@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ViewTransition } from "react";
 import { GAME_TITLE } from "@/config";
 import { getGameState } from "@/features/game/service";
 import { requirePlayer } from "@/features/players/session";
+import { ScenePhoto } from "@/features/scenes/ScenePhoto";
 import { SCENES } from "@/features/scenes/registry";
 import { SceneView } from "@/features/scenes/SceneView";
 import styles from "./page.module.css";
@@ -23,11 +25,16 @@ export default async function ScenePage({ params }: Props) {
   const player = await requirePlayer();
   const scene = await findScene(params);
   if (!scene?.available) notFound();
+  const initial = await getGameState(player.id);
 
   return (
-    <main className={styles.page}>
-      <h1 className={styles.name}>{scene.name}</h1>
-      <SceneView sceneId={scene.id} initial={await getGameState(player.id)} />
-    </main>
+    <ViewTransition enter="splash" exit="hold" default="none">
+      <main className={styles.page}>
+        <h1 className={styles.name}>{scene.name}</h1>
+        {/* Stays behind the scene, which fades in over it once it is ready. */}
+        <ScenePhoto sceneId={scene.id} src={scene.photo} sizes="100vw" />
+        <SceneView sceneId={scene.id} initial={initial} />
+      </main>
+    </ViewTransition>
   );
 }

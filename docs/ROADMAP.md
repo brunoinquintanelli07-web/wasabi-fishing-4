@@ -20,6 +20,8 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Mochila y tienda: vender, comprar y equipar
 - [x] Wasabi Coins y puntos permanentes
 - [x] HUD, ranking e historial con P, y controles táctiles
+- [x] Interfaz con identidad propia: estanque interactivo, transiciones, fotos e ilustraciones
+- [x] Diario para coleccionar las especies
 - [x] Validación en el servidor de capturas, ventas y compras
 
 ## Después
@@ -27,4 +29,5 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [ ] Probar en teléfonos reales
 - [ ] Ajustar precios y dificultad con partidas reales
 - [ ] Sonido
+- [ ] Fotos de Casa del Río de Wasabi y Casa de Lulú
 - [ ] Casa del Río de Wasabi y Casa de Lulú (pendientes a propósito)

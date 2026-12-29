@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import buttons from "@/components/button.module.css";
 import { signIn } from "./actions";
 import styles from "./LoginForm.module.css";
 
@@ -9,9 +10,10 @@ export function LoginForm() {
     error: null,
     username: "",
   });
+  const [isVisible, setIsVisible] = useState(false);
 
   return (
-    <form action={action} className={styles.form}>
+    <form action={action} className={styles.form} data-failed={(state.error && !pending) || undefined}>
       <label className={styles.field}>
         Usuario
         <input
@@ -24,19 +26,23 @@ export function LoginForm() {
           defaultValue={state.username}
         />
       </label>
-      <label className={styles.field}>
-        Contraseña
+      <div className={styles.field}>
+        <label htmlFor="password">Contraseña</label>
         <input
+          id="password"
           name="password"
-          type="password"
+          type={isVisible ? "text" : "password"}
           autoComplete="current-password"
           required
         />
-      </label>
+        <button type="button" className={styles.reveal} onClick={() => setIsVisible(!isVisible)}>
+          {isVisible ? "Ocultar" : "Mostrar"}
+        </button>
+      </div>
       <p role="alert" className={styles.error}>
         {state.error}
       </p>
-      <button type="submit" disabled={pending} className={styles.submit}>
+      <button type="submit" disabled={pending} className={`${buttons.button} ${styles.submit}`}>
         {pending ? "Entrando…" : "Entrar"}
       </button>
     </form>

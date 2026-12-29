@@ -15,29 +15,28 @@ export interface Bait {
   unlimited?: true;
   /** Shortens the wait for a bite. 1 is the slowest. */
   appeal: number;
-  color: string;
 }
 
 export const BAITS = [
   {
     id: "pan", name: "Miga de pan", price: 0, pack: 0, unlimited: true, appeal: 1,
-    description: "Nunca se termina. Tienta a los peces chicos.", color: "#e8dcc0",
+    description: "Nunca se termina. Tienta a los peces chicos.",
   },
   {
     id: "lombriz", name: "Lombriz", price: 3, pack: 5, appeal: 1.25,
-    description: "La preferida de bagres y castañetas.", color: "#a8574f",
+    description: "La preferida de bagres y castañetas.",
   },
   {
     id: "maiz", name: "Maíz", price: 4, pack: 5, appeal: 1.2,
-    description: "Para boga y pejerrey.", color: "#e5b93c",
+    description: "Para boga y pejerrey.",
   },
   {
     id: "mojarra", name: "Carnada viva", price: 9, pack: 5, appeal: 1.35,
-    description: "Una mojarra viva. La buscan tarariras y surubíes.", color: "#b9c4c6",
+    description: "Una mojarra viva. La buscan tarariras y surubíes.",
   },
   {
     id: "senuelo", name: "Señuelo de río", price: 14, pack: 5, appeal: 1.5,
-    description: "Brilla al recoger. El dorado no se resiste.", color: "#e2703a",
+    description: "Brilla al recoger. El dorado no se resiste.",
   },
 ] as const satisfies readonly Bait[];
 
@@ -190,5 +189,8 @@ export const findSpecies = (id: string): Species | undefined =>
 export function fishValue(species: Species, grams: number): number {
   return Math.round(species.price.base + (species.price.perKilo * grams) / 1000);
 }
+
+/** Picture of a rod or a bait. */
+export const pictureOf = (equipmentId: string) => `/equipo/${equipmentId}.svg`;
 
 export const illustrationOf = (speciesId: string) => `/peces/${speciesId}.svg`;

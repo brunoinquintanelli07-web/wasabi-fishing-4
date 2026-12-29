@@ -1,11 +1,17 @@
 :root {
-  --wasabi: #b4c97a;
-  --nori: #17372c;
-  --ginger: #f5bdb4;
-  --rice: #f8f7f0;
-  --deep-water: #0d2a2b;
+  --wasabi: #bcd65f;
+  --nori: #0e2f27;
+  --rice: #f5f8ec;
+  --ginger: #ffb9ac;
+  --salmon: #ff6b4a;
+  --water: #a5dbd1;
+  --deep-water: #0a2624;
+  /* Lower edge of the buttons that sink when pressed. */
+  --salmon-edge: #b2391f;
+  --spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light;
-  scrollbar-color: var(--nori) var(--wasabi);
+  scrollbar-color: var(--nori) transparent;
 }
 
 * {
@@ -19,6 +25,7 @@ body {
   color: var(--nori);
   font-family: var(--font-body), system-ui, sans-serif;
   line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button,
@@ -32,7 +39,63 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--ginger);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--nori);
+  outline: 3px solid var(--salmon);
+  outline-offset: 3px;
+}
+
+/*
+ * Page changes: the new page floods the screen from the point of the click.
+ * ClickPoint writes --splash-x and --splash-y; Screen assigns the classes.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(.hold) {
+  animation: none;
+}
+
+::view-transition-group(.splash) {
+  z-index: 1;
+}
+
+::view-transition-new(.splash) {
+  animation: splash 700ms cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+
+@keyframes splash {
+  from {
+    clip-path: circle(0 at var(--splash-x, 50%) var(--splash-y, 50vh));
+  }
+  to {
+    clip-path: circle(150vmax at var(--splash-x, 50%) var(--splash-y, 50vh));
+  }
+}
+
+/* The photo of a place travels from the menu to the map and to the scene. */
+::view-transition-group(.photo) {
+  z-index: 2;
+  animation-duration: 600ms;
+  animation-timing-function: var(--glide);
+}
+
+::view-transition-old(.photo),
+::view-transition-new(.photo) {
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+  }
 }

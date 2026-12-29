@@ -1,16 +1,35 @@
 .bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1.5rem;
-  padding: 1rem clamp(1.5rem, 5vw, 5rem);
-  background: var(--nori);
-  color: var(--rice);
-  font-weight: 500;
+  gap: 0.5rem 1.25rem;
+  min-height: 4.5rem;
+  padding: 0.75rem var(--edge);
+  font-weight: 700;
 }
 
 .username {
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.25rem;
+}
+
+.amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount svg {
+  width: 1.5rem;
+  transition: transform 300ms var(--spring);
+}
+
+.amount:hover svg {
+  transform: rotate(-20deg) scale(1.2);
 }
 
 .signOut {
@@ -18,12 +37,35 @@
 }
 
 .signOut button {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
   font: inherit;
   color: inherit;
-  background: none;
+  background: linear-gradient(currentColor, currentColor) 0 82% / 100% 2px no-repeat;
   border: 0;
-  padding: 0.5rem 0;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
   cursor: pointer;
+  transition: background-size 250ms var(--glide);
+}
+
+.signOut button:hover {
+  background-size: 0% 2px;
+}
+
+@media (max-width: 34rem) {
+  .bar {
+    gap: 0.5rem 0.875rem;
+  }
+
+  .unit {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* There is no room next to the way back. The menu has it. */
+  .signOut[data-below-menu] {
+    display: none;
+  }
 }

@@ -3,7 +3,12 @@
  * demand, so listing scenes never pulls Three.js into the bundle.
  */
 export const SCENES = [
-  { id: "cafe-del-bosque", name: "Café del Bosque", available: true },
+  {
+    id: "cafe-del-bosque",
+    name: "Café del Bosque",
+    available: true,
+    photo: "/lugares/cafe-del-bosque.webp",
+  },
   { id: "casa-del-rio", name: "Casa del Río de Wasabi", available: false },
   { id: "casa-de-lulu", name: "Casa de Lulú", available: false },
 ] as const;

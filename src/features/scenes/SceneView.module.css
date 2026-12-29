@@ -1,8 +1,30 @@
 .loading {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  color: var(--rice);
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.5rem;
   font-weight: 700;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
+  white-space: nowrap;
+  color: var(--nori);
+  background: var(--wasabi);
+  border-radius: 99rem;
+  transform: translateX(-50%);
+}
+
+.loading svg {
+  width: 2.5rem;
+  animation: swim 900ms ease-in-out infinite alternate;
+}
+
+@keyframes swim {
+  from {
+    transform: translateX(0.25rem) rotate(-5deg);
+  }
+  to {
+    transform: translateX(-0.25rem) rotate(5deg);
+  }
 }

@@ -1,0 +1,215 @@
+.diary {
+  flex: 1;
+  display: grid;
+  gap: 1.5rem clamp(1.5rem, 4vw, 4rem);
+  align-items: start;
+}
+
+.page {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  background: var(--water);
+  border-radius: 1.75rem;
+}
+
+.figure {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  height: clamp(11rem, 36vh, 24rem);
+  margin-bottom: 1rem;
+  animation: surface 650ms var(--glide) both;
+}
+
+.figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: drift 5s ease-in-out infinite;
+}
+
+/* Rings on the water where the fish is still hiding. */
+.unknown {
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: 7rem;
+  font-family: var(--font-display);
+  font-size: 4rem;
+  line-height: 1;
+  color: var(--rice);
+  background: var(--nori);
+  border-radius: 50%;
+  animation: rings 2.4s ease-out infinite;
+}
+
+.name {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.75rem, 3.6vw, 3rem);
+  line-height: 1.1;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+  margin-top: 1rem;
+}
+
+.facts dt {
+  font-weight: 500;
+}
+
+.facts dd {
+  font-weight: 700;
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.progress {
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+.meter {
+  display: flex;
+  gap: 0.25rem;
+  margin-block: 0.5rem 1rem;
+}
+
+.meter i {
+  flex: 1;
+  height: 0.625rem;
+  background: color-mix(in srgb, var(--nori) 16%, transparent);
+  border-radius: 99rem;
+}
+
+.meter i[data-found] {
+  background: var(--salmon);
+}
+
+.index {
+  display: grid;
+  gap: 0.375rem;
+  list-style: none;
+}
+
+.index button {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.125rem 1rem 0.125rem 0.5rem;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 1rem;
+  cursor: pointer;
+  transition:
+    background-color 180ms,
+    transform 250ms var(--spring);
+}
+
+.index button:hover {
+  background: color-mix(in srgb, var(--wasabi) 45%, transparent);
+  transform: translateX(0.375rem);
+}
+
+.index button:active {
+  transform: translateX(0.375rem) scale(0.98);
+}
+
+.index button[aria-pressed="true"] {
+  background: var(--wasabi);
+}
+
+.index img,
+.missing {
+  flex: none;
+  width: 4rem;
+  height: 2.375rem;
+}
+
+.missing {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  background: color-mix(in srgb, var(--nori) 12%, transparent);
+  border-radius: 0.75rem;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes surface {
+  from {
+    opacity: 0;
+    transform: translateX(3.5rem) rotate(3deg);
+  }
+}
+
+@keyframes drift {
+  50% {
+    transform: translate(-0.5rem, 0.4rem) rotate(-1.2deg);
+  }
+}
+
+@keyframes rings {
+  from {
+    box-shadow:
+      0 0 0 0 rgb(245 248 236 / 90%),
+      0 0 0 0 rgb(245 248 236 / 60%);
+  }
+  to {
+    box-shadow:
+      0 0 0 2rem rgb(245 248 236 / 0%),
+      0 0 0 3.5rem rgb(245 248 236 / 0%);
+  }
+}
+
+@media (min-width: 56rem) {
+  .diary {
+    grid-template-columns: 1.55fr 1fr;
+  }
+
+  .page {
+    min-height: 100%;
+  }
+}
+
+/* The page stays in sight while the index scrolls under it. */
+@media (max-width: 55.99rem) and (min-height: 40rem) {
+  .page {
+    position: sticky;
+    z-index: 1;
+    top: 0.5rem;
+  }
+}
+
+@media (max-width: 55.99rem) {
+  .figure {
+    height: 9rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .facts {
+    margin-top: 0.5rem;
+  }
+
+  .index button {
+    min-height: 3.25rem;
+  }
+}

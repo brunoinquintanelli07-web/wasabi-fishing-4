@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
+import { FishMark } from "@/components/icons";
 import type { GameProps } from "@/features/game/client/Game";
 import type { AvailableSceneId } from "./registry";
 import styles from "./SceneView.module.css";
@@ -9,7 +10,8 @@ import styles from "./SceneView.module.css";
 function Loading() {
   return (
     <p className={styles.loading} role="status">
-      Cargando escenario…
+      <FishMark />
+      Preparando el muelle…
     </p>
   );
 }

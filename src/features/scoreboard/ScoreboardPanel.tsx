@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import buttons from "@/components/button.module.css";
 import { CatchList } from "./CatchList";
 import { RankingList } from "./RankingList";
 import styles from "./ScoreboardPanel.module.css";
@@ -38,7 +39,7 @@ export function ScoreboardPanel() {
           <p>No se pudo cargar el ranking.</p>
           <button
             type="button"
-            className={styles.retry}
+            className={`${buttons.button} ${styles.retry}`}
             onClick={() => {
               setStatus("loading");
               setAttempt((current) => current + 1);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SubPage } from "@/components/SubPage";
+import buttons from "@/components/button.module.css";
+import { Screen } from "@/components/Screen";
 import { GAME_TITLE } from "@/config";
 import { requirePlayer } from "@/features/players/session";
 import { CatchList } from "@/features/scoreboard/CatchList";
@@ -27,16 +28,16 @@ export default async function HistoryPage({
   const catches = rows.slice(0, PAGE_SIZE);
 
   return (
-    <SubPage player={player} title="Historial de capturas">
+    <Screen tone="water" player={player} title="Capturas">
       <CatchList catches={catches} />
       {rows.length > PAGE_SIZE && (
         <Link
           href={`/historial?antes=${catches[PAGE_SIZE - 1].id}`}
-          className={styles.older}
+          className={`${buttons.quiet} ${styles.older}`}
         >
           Ver capturas anteriores
         </Link>
       )}
-    </SubPage>
+    </Screen>
   );
 }

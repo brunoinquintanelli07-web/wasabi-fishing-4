@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import buttons from "@/components/button.module.css";
 import styles from "./Panel.module.css";
 
 interface PanelProps {
@@ -21,7 +22,7 @@ export function Panel({ label, onClose, children }: PanelProps) {
 
   return (
     <section ref={panel} tabIndex={-1} role="dialog" aria-label={label} className={styles.panel}>
-      <button type="button" className={styles.close} onClick={onClose}>
+      <button type="button" className={`${buttons.button} ${styles.close}`} onClick={onClose}>
         Cerrar
       </button>
       {children}
