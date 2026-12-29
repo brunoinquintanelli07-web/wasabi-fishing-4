@@ -25,11 +25,37 @@ const usernames = required("SEED_USERNAMES")
 const { data: existing, error: listError } =
   await supabase.auth.admin.listUsers({ perPage: 1000 });
 if (listError) throw listError;
-const idByEmail = new Map(existing.users.map((user) => [user.email, user.id]));
+const { data: profiles, error: profilesError } = await supabase
+  .from("profiles")
+  .select("id, username");
+if (profilesError) throw profilesError;
+
+/**
+ * Finds the account of a player, also when it was created by hand with another
+ * email, so that nobody ends up with two accounts.
+ */
+function findAccount(username: string): string | undefined {
+  const email = usernameToEmail(username);
+  const exact = existing.users.find((user) => user.email === email);
+  if (exact) return exact.id;
+
+  const profile = profiles!.find(
+    (row) => usernameToEmail(row.username) === email,
+  );
+  if (profile) return profile.id;
+
+  const sameName = existing.users.filter(
+    (user) => usernameToEmail(user.email?.split("@")[0] ?? "") === email,
+  );
+  if (sameName.length > 1) {
+    throw new Error(`${username}: more than one account has this name`);
+  }
+  return sameName[0]?.id;
+}
 
 for (const username of usernames) {
   const email = usernameToEmail(username);
-  let id = idByEmail.get(email);
+  let id = findAccount(username);
   const isNew = !id;
 
   if (!id) {
@@ -42,6 +68,7 @@ for (const username of usernames) {
     id = data.user.id;
   } else {
     const { error } = await supabase.auth.admin.updateUserById(id, {
+      email,
       password,
       email_confirm: true,
     });

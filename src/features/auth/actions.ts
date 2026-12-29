@@ -26,7 +26,7 @@ export async function signIn(
   });
 
   if (error) {
-    if (error.status === 400) {
+    if (error.code === "invalid_credentials") {
       return { error: "Usuario o contraseña incorrectos.", username };
     }
     if (error.status === 429) {

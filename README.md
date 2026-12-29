@@ -23,7 +23,7 @@ Una sola vez, y de nuevo cuando haya archivos nuevos en `supabase/migrations/`.
 1. En Supabase, abrir **Project Settings > API Keys** y copiar la URL, la clave *publishable* y la clave *secret* a `.env.local`.
 2. En Supabase, botón **Connect**, copiar la cadena de **Session pooler** con la contraseña de la base a `POSTGRES_URL_NON_POOLING`.
 3. Completar `SEED_USER_PASSWORD` y `SEED_USERNAMES`.
-4. Ejecutar `npm run setup`. Aplica las migraciones pendientes, crea los usuarios que falten y les asigna la contraseña compartida. Se puede repetir: no borra datos ni progreso.
+4. Ejecutar `npm run setup`. Aplica las migraciones pendientes, crea los usuarios que falten y asigna a todos la contraseña compartida. Reutiliza las cuentas existentes aunque tengan otro email. Se puede repetir: no borra datos ni progreso.
 5. En **Authentication**, desactivar el registro de usuarios nuevos.
 
 Con la CLI de Vercel, los pasos 1 y 2 se reemplazan por `npx vercel login`, `npx vercel link` y `npx vercel env pull .env.vercel.local --environment=production`.
