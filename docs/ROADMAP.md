@@ -1,11 +1,13 @@
 # Roadmap
 
-Estado al 28 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que sea completamente jugable.
+Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que sea completamente jugable.
 
-## Bloqueado: requiere intervención humana
+## Producción
 
-- [ ] **Preparar la base de producción.** Faltan las tablas nuevas y los usuarios. Las credenciales de Supabase solo están en Vercel. Pasos en [README](../README.md#preparar-producción).
-- [ ] **Comprobar las ocho cuentas en producción**, apenas esté hecho lo anterior.
+- [x] Migraciones aplicadas y ocho cuentas creadas
+- [x] Las ocho cuentas inician sesión en la web y la sesión sigue tras recargar
+- [ ] Desactivar el registro de usuarios nuevos en Supabase (**Authentication**)
+- [ ] Completar un ciclo de pescar, vender y comprar en la web
 
 ## Hecho y probado en local
 
