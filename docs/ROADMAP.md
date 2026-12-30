@@ -36,7 +36,7 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Boliche con pista, luces, DJ, música y bailarinas adultas
 - [x] Comprar y vender solo en las tiendas; la mochila (E) solo consulta y equipa
 - [x] Mapa interactivo (M) con jugador, locales y cuatro puntos de pesca con especies favorecidas
-- [x] Radio Wasabi en la punta del muelle, con sonido espacial y canciones propias del juego
+- [x] Radio Wasabi en la punta del muelle, con sonido espacial y canciones desde almacenamiento privado
 - [x] Establecimientos reutilizables para otros mapas (`src/features/venues/`)
 - [x] Música grabada en archivos, encendida desde el principio, con volumen y silencio (N)
 - [x] Rendimiento: se dibuja solo lo que se ve, con la misma imagen

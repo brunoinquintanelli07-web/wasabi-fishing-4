@@ -191,76 +191,6 @@ function pattern(steps: string, from: number, length: number, play: (at: number,
 /** Melodies as [beat, note] pairs inside a phrase. */
 type Phrase = [beat: number, note: number][];
 
-const TARDE: Song = {
-  id: "tarde", title: "Tarde en el muelle", bpm: 92, bars: 32,
-  play(band) {
-    const chords = [[50, 57, 61, 66], [47, 57, 62, 66], [52, 55, 62, 66], [45, 55, 61, 64]];
-    const other = [[55, 59, 62, 66], [54, 57, 61, 64], [52, 55, 59, 62], [45, 55, 59, 64]];
-    const lead: Phrase = [[0, 78], [1.5, 76], [2, 73], [3.5, 74], [5, 73], [6, 69], [8, 71], [9.5, 73], [10, 74], [11.5, 78], [13, 76], [14.5, 73]];
-    const answer: Phrase = [[0, 81], [1, 78], [2.5, 76], [4, 78], [5.5, 74], [6.5, 73], [8, 71], [9, 74], [10.5, 78], [12, 76], [13.5, 74], [14.5, 71]];
-    for (let bar = 0; bar < 32; bar++) {
-      const at = bar * 4;
-      const isB = bar >= 16 && bar < 24;
-      const [root, ...rest] = (isB ? other : chords)[bar % 4];
-      pattern("X..x..X.", at, 4, (time, accent) => band.bass(time, root - 12 + (accent < 1 ? 7 : 0), 0.9, 0.3 * accent, 300));
-      pattern("X.xX..X.x.X..x..", at, 4, (time, accent) => rest.forEach((note, i) => band.pluck(time + i * 0.012, note, 0.1 * accent, 0.7)));
-      pattern("xxxxxxxx", at, 4, (time) => band.shaker(time, 0.05));
-      if (bar >= 4) pattern("x..x..x...x..x..", at, 4, (time) => band.rim(time, 0.1));
-      if (bar >= 4) pattern("X...x...X...x...", at, 4, (time, accent) => band.kick(time, 0.3 * accent, 52));
-    }
-    for (let part = 1; part < 8; part++) {
-      if (part === 3) continue;
-      for (const [beat, note] of part % 2 ? lead : answer) band.bell(part * 16 + beat, note, 0.12, 1.3);
-    }
-  },
-};
-
-const CANDOMBE: Song = {
-  id: "candombe", title: "Candombe del bagre", bpm: 112, bars: 40,
-  play(band) {
-    const chords = [[45, 55, 60, 64, 67], [50, 53, 60, 64, 69], [43, 53, 57, 62, 65], [48, 52, 59, 62, 67]];
-    const tune: Phrase = [[0.5, 76], [1, 79], [1.75, 81], [2.5, 79], [3.5, 76], [5, 74], [5.75, 72], [6.5, 74], [8.5, 72], [9, 74], [9.75, 76], [10.5, 74], [11.5, 71], [13, 72], [14, 67]];
-    for (let bar = 0; bar < 40; bar++) {
-      const at = bar * 4;
-      // Clave, chico, repique and piano: the voices of a candombe line-up.
-      pattern("X..X..X...X.X...", at, 4, (time) => band.rim(time, 0.2));
-      pattern(".xxX.xxX.xxX.xxX", at, 4, (time, accent) => band.skin(time, 330, 0.2 * accent, 0.07));
-      pattern(bar % 4 === 3 ? "X.xX.xX.X.xXxXxX" : "X..x.xX...x.xX..", at, 4, (time, accent) => band.skin(time, 215, 0.26 * accent, 0.13));
-      pattern("X..x..X...x.X...", at, 4, (time, accent) => band.skin(time, 92, 0.6 * accent, 0.26));
-      if (bar < 4) continue;
-      const [root, ...rest] = chords[Math.floor(bar / 2) % 4];
-      pattern("X..x..x.X..x..x.", at, 4, (time, accent) => band.bass(time, root - 12, 0.6, 0.34 * accent, 380));
-      pattern("..X..X....X..X..", at, 4, (time) => rest.forEach((note) => band.keys(time, note, 0.4, 0.07)));
-    }
-    for (const part of [2, 3, 5, 6, 8, 9]) {
-      for (const [beat, note] of tune) band.keys(part * 16 + beat, note + (part % 3 === 0 ? 12 : 0), 0.5, 0.17);
-    }
-  },
-};
-
-const LOFI: Song = {
-  id: "lofi", title: "Neblina wasabi", bpm: 78, bars: 24,
-  play(band) {
-    const chords = [[41, 56, 60, 63, 67], [46, 56, 62, 65, 67], [39, 55, 58, 62, 65], [44, 55, 58, 60, 63]];
-    const tune: Phrase = [[1, 75], [1.75, 77], [2.5, 79], [4.5, 77], [5.25, 75], [6, 72], [9, 70], [9.75, 72], [10.5, 75], [12.5, 74], [13.5, 70]];
-    for (let bar = 0; bar < 24; bar++) {
-      const at = bar * 4;
-      const [root, ...rest] = chords[bar % 4];
-      rest.forEach((note, i) => {
-        band.keys(at + i * 0.04, note, 2.2, 0.1);
-        band.keys(at + 2.5 + i * 0.03, note, 1, 0.07);
-      });
-      band.bass(at, root, 1.6, 0.34, 220);
-      band.bass(at + 2.5, root + (bar % 2 ? 7 : 0), 1, 0.28, 220);
-      if (bar < 2) continue;
-      pattern("X.....x..X......", at, 4, (time, accent) => band.kick(time + 0.02, 0.6 * accent, 48));
-      pattern("....X.......X..x", at, 4, (time, accent) => band.snare(time + 0.05, 0.22 * accent));
-      pattern("x.x.x.x.x.x.x.x.", at, 4, (time) => band.hat(time + ((time * 2) % 1 ? 0.06 : 0), 0.05));
-    }
-    for (const part of [1, 3, 4, 5]) for (const [beat, note] of tune) band.bell(part * 16 + beat, note, 0.11, 1.6);
-  },
-};
-
 const DORADOS: Song = {
   id: "dorados", title: "Noche de dorados", bpm: 122, bars: 32,
   play(band) {
@@ -339,7 +269,7 @@ const LOBO: Song = {
 
 /** The club plays its songs in a loop, so their end continues at the beginning. */
 export const SONGS: (Song & { isLoop?: boolean })[] = [
-  TARDE, CANDOMBE, LOFI, { ...DORADOS, isLoop: true }, { ...ANZUELO, isLoop: true }, { ...LOBO, isLoop: true },
+  { ...DORADOS, isLoop: true }, { ...ANZUELO, isLoop: true }, { ...LOBO, isLoop: true },
 ];
 
 const BARS_AT_ONCE = 2;
