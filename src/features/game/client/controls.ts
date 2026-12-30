@@ -19,6 +19,7 @@ export class Controls {
   readonly stick = { x: 0, y: 0 };
   private keys = new Set<string>();
   private pointer: { id: number; x: number; y: number } | null = null;
+  private jumpAsked = false;
   private readonly surface: HTMLElement;
   private readonly session: FishingSession;
   private panel: Panel = null;
@@ -76,6 +77,17 @@ export class Controls {
     return length > 1 ? { x: x / length, y: y / length } : { x, y };
   }
 
+  get isRunning() {
+    return this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+  }
+
+  /** True once for each press of the space bar. */
+  takeJump() {
+    const asked = this.jumpAsked;
+    this.jumpAsked = false;
+    return asked;
+  }
+
   /** Turns with the arrow keys, for those who play without a mouse. */
   update(delta: number) {
     for (const key of this.keys) {
@@ -101,7 +113,7 @@ export class Controls {
     if (event.code === "Escape" && panel) {
       this.session.openPanel(null);
     } else if (event.repeat) {
-      if (event.code === "Space" && !panel) event.preventDefault();
+      if ((event.code === "Space" || event.code === "Enter") && !panel) event.preventDefault();
     } else if (event.target instanceof HTMLInputElement) {
       return;
     } else if (event.code in PANELS) {
@@ -117,7 +129,14 @@ export class Controls {
       return;
     } else if (event.code === "Space") {
       event.preventDefault();
+      this.jumpAsked = true;
+    } else if (event.code === "Enter" || event.code === "NumpadEnter") {
+      // On a button or a link, Enter is theirs.
+      if (event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement) return;
+      event.preventDefault();
       this.session.press();
+    } else if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+      this.keys.add(event.code);
     } else if (event.code === "KeyG") {
       this.session.smoke();
     } else if (event.code === "KeyQ") {
@@ -141,7 +160,7 @@ export class Controls {
 
   private onKeyUp = (event: KeyboardEvent) => {
     this.keys.delete(event.code);
-    if (event.code === "Space") this.session.release();
+    if (event.code === "Enter" || event.code === "NumpadEnter") this.session.release();
   };
 
   private onMouseMove = (event: MouseEvent) => {

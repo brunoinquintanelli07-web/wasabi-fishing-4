@@ -128,7 +128,8 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
           <strong>Hacé clic para jugar</strong>
           <span>WASD para caminar, el mouse para mirar y el clic para pescar</span>
           <span>F para usar lo que tengas cerca. Con E abrís la mochila y cambiás tu equipo</span>
-          <span>Sin mouse: flechas para mirar y Espacio para pescar</span>
+          <span>Shift para correr y la barra espaciadora para saltar</span>
+          <span>Sin mouse: flechas para mirar y Enter para pescar</span>
         </p>
       )}
 
@@ -147,7 +148,7 @@ const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
   tackle: "Ver la tienda",
   casino: "Jugar a la ruleta",
   slots: "Jugar a la tragamonedas",
-  lobo: "Hablarle a El Lobo",
+  lobo: "Hablarle a Jere",
   secretDoor: "Revisar la pared",
   wasabi: "Hablar con Wasabi",
   plant: "Recoger una flor",
@@ -163,13 +164,13 @@ function MuteButton({ sounds }: { sounds: FishingSession["sounds"] }) {
   );
 }
 
-/** While El Lobo has the radio, how long it lasts is always in sight. */
+/** While Jere has the radio, how long it lasts is always in sight. */
 function RadioLock({ sounds }: { sounds: FishingSession["sounds"] }) {
   const { lock } = useSyncExternalStore(sounds.subscribe, sounds.getView, sounds.getView);
   if (lock === null) return null;
   return (
     <p className={styles.lock}>
-      El Lobo tiene la radio <strong>{formatClock(lock)}</strong>
+      Jere tiene la radio <strong>{formatClock(lock)}</strong>
     </p>
   );
 }
@@ -208,7 +209,7 @@ function useIsMouseFree(surface: RefObject<HTMLDivElement | null>) {
     const onLock = () => setIsFree(document.pointerLockElement !== surface.current);
     // Browsers without pointer lock, and keyboard players, dismiss it by playing.
     const onKey = (event: KeyboardEvent) => {
-      if (/^(Key[WASD]|Space|Arrow\w+)$/.test(event.code)) setIsFree(false);
+      if (/^(Key[WASD]|Space|Enter|Arrow\w+)$/.test(event.code)) setIsFree(false);
     };
     const onLockError = () => setIsFree(false);
     document.addEventListener("pointerlockchange", onLock);

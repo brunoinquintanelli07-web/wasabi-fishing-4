@@ -55,6 +55,11 @@ export interface SceneDefinition extends Place {
 
 const EYES = 1.65;
 const WALK_SPEED = 2.7;
+/** With Shift held, times the walking speed. */
+const RUN = 1.75;
+/** A small hop: about 30 cm. */
+const JUMP_SPEED = 2.7;
+const GRAVITY = 12;
 
 function dress(scene: Scene, camera: Camera, definition: SceneDefinition) {
   scene.environmentIntensity = definition.environmentIntensity;
@@ -74,6 +79,9 @@ class Walker {
   private steps = 0;
   private groove = 0;
   private dizzy = 0;
+  /** Height of the jump over the floor, and how fast it goes up. */
+  private lift = 0;
+  private rise = 0;
   private readonly scene: SceneDefinition;
   readonly position: { x: number; z: number };
 
@@ -111,7 +119,7 @@ class Walker {
     if (session.stage) this.watch(session.stage, delta, controls);
     const sin = Math.sin(controls.yaw);
     const cos = Math.cos(controls.yaw);
-    const pace = WALK_SPEED * session.pace;
+    const pace = WALK_SPEED * (controls.isRunning ? RUN : 1) * session.pace;
     const goalX = (move.x * cos - move.y * sin) * pace;
     const goalZ = (-move.x * sin - move.y * cos) * pace;
     this.speed.x = MathUtils.damp(this.speed.x, goalX, 11, delta);
@@ -127,8 +135,16 @@ class Walker {
     if (canStand(position.x, z)) position.z = z;
     else this.speed.z = 0;
 
+    // Taken even when held, so that it does not wait for later.
+    if (controls.takeJump() && !isHeld && this.lift === 0) this.rise = JUMP_SPEED;
+    if (this.rise !== 0) {
+      this.lift = Math.max(0, this.lift + this.rise * delta);
+      this.rise = this.lift > 0 ? this.rise - GRAVITY * delta : 0;
+    }
+
     const speed = Math.hypot(this.speed.x, this.speed.z);
-    this.steps += speed * delta * 5.4;
+    // Longer strides when running.
+    this.steps += speed * delta * (speed > WALK_SPEED * 1.2 ? 4.2 : 5.4);
     this.height = MathUtils.damp(this.height, scene.floorHeight(position.x, position.z), 12, delta);
     const bob = Math.abs(Math.sin(this.steps)) * 0.028 * Math.min(1, speed / WALK_SPEED);
     // Dancing moves the head with the beat.
@@ -137,7 +153,7 @@ class Walker {
     const sway = Math.sin(beat) * 0.07 * this.groove;
     camera.position.set(
       position.x + sway * cos,
-      this.height + EYES + bob - Math.abs(Math.cos(beat)) * 0.06 * this.groove,
+      this.height + EYES + this.lift + (this.lift ? 0 : bob) - Math.abs(Math.cos(beat)) * 0.06 * this.groove,
       position.z - sway * sin,
     );
     // Dizziness: the head rolls and the eyes wander.

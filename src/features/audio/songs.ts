@@ -18,11 +18,13 @@ export const CLUB_SONGS: Song[] = [
 ];
 
 /**
- * What El Lobo puts on. A player who adds to the radio a song called "número
- * cuatro" hears that one: it stays in their browser, the game does not carry it.
+ * What Jere puts on. His own song is commercial, so the game does not carry it:
+ * a player who adds it to the radio from their computer hears that one, which
+ * stays in their browser. Everybody else hears this original.
  */
 export const LOBO_SONG: Song = { id: "lobo", title: "Aullido en el muelle", bpm: 124, bars: 32 };
-export const LOBO_TITLE = /n[uú]mero[\s_-]*(cuatro|4)\b/i;
+/** "Canción de El Lobo", as the file is called: that was the name of Jere. */
+export const LOBO_TITLE = /canci[oó]n[\s_-]+(de[\s_-]+el|del)[\s_-]+lobo/i;
 
 export async function fetchSong({ id }: Song): Promise<ArrayBuffer> {
   const response = await fetch(`/musica/${id}.mp3`);

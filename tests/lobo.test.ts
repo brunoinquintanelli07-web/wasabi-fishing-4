@@ -1,3 +1,4 @@
+import { LOBO_TITLE } from "../src/features/audio/songs.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Lobo, LOCK_MS, roundCorners, type LoboEvent, type LoboState } from "../src/features/game/lobo.ts";
@@ -5,7 +6,7 @@ import { canStand, LOBO_PATH, RADIO, VENUES } from "../src/features/scenes/cafe-
 
 const newLobo = () => new Lobo(LOBO_PATH, [RADIO.x, RADIO.z]);
 
-test("El Lobo runs where a player can walk, without crossing anything", () => {
+test("Jere runs where a player can walk, without crossing anything", () => {
   const way = roundCorners(LOBO_PATH);
   for (let i = 1; i < way.length; i++) {
     const [[ax, az], [bx, bz]] = [way[i - 1], way[i]];
@@ -58,4 +59,9 @@ test("there is one place to talk to each game of the casino and to the club", ()
   for (const kind of ["casino", "slots", "dance", "dj"]) assert.ok(VENUES.some((venue) => venue.kind === kind), kind);
   const slots = VENUES.find(({ kind }) => kind === "slots")!;
   assert.ok(canStand(slots.x, slots.z));
+});
+
+test("Jere takes the player's copy of his song by its file name, and no other", () => {
+  for (const title of ["cancion de el lobo", "Canción de El Lobo", "cancion_del_lobo"]) assert.ok(LOBO_TITLE.test(title), title);
+  for (const title of ["cancio numero cuatro", "Joani Adventures", "Aullido en el muelle"]) assert.ok(!LOBO_TITLE.test(title), title);
 });

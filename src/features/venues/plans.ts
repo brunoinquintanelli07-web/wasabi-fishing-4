@@ -46,7 +46,7 @@ export const VENUE_NAMES: Record<VenueKind, string> = {
   dance: "Boliche",
   dj: "Cabina del DJ",
   radio: "Radio Wasabi",
-  lobo: "El Lobo",
+  lobo: "Jere",
   secretDoor: "Pared",
   wasabi: "Wasabi",
   plant: "Planta",
@@ -93,7 +93,7 @@ export const CLUB = {
   ],
   uses: [
     { kind: "dj", x: 0, z: -3.2, radius: 1.1 },
-    // Behind El Lobo, who dances in the middle of the floor.
+    // Behind Jere, who dances in the middle of the floor.
     { kind: "dance", x: 0, z: 1.3, radius: 1.3 },
   ],
 } satisfies VenuePlan;

@@ -1,5 +1,6 @@
 import { EFFECTS, playReels, playWheel, type Effect } from "./effects";
 import { listOwnSongs, type OwnSong } from "./library";
+import { createOutput } from "./output";
 import { CLUB_SONGS, fetchSong, LOBO_SONG, LOBO_TITLE, RADIO_SONGS, type Song } from "./songs";
 
 interface Position {
@@ -15,8 +16,9 @@ export interface RadioView {
   isMuted: boolean;
   /** Song that sounds or that will sound. */
   current: string;
-  tracks: { id: string; title: string; isOwn: boolean }[];
-  /** While El Lobo has the radio: seconds left, and nobody else changes it. */
+  /** `isReserved` marks the song that only Jere puts on. */
+  tracks: { id: string; title: string; isOwn: boolean; isReserved: boolean }[];
+  /** While Jere has the radio: seconds left, and nobody else changes it. */
   lock: number | null;
   /** The song that he put on. */
   locked: string | null;
@@ -25,6 +27,8 @@ export interface RadioView {
 type Track = { id: string; title: string } & ({ song: Song } | { own: OwnSong });
 
 const songTrack = (song: Song): Track => ({ id: song.id, title: song.title, song });
+/** A song of the player that is kept for his event. */
+const isReserved = (track: Track) => "own" in track && LOBO_TITLE.test(track.title);
 const HOWL = "/sonidos/aullido.mp3";
 
 const VOLUME_KEY = "wasabi-volume";
@@ -140,7 +144,7 @@ export class SoundSystem {
   private radio: Speaker | null = null;
   private club: Speaker | null = null;
   private voice: Speaker | null = null;
-  /** What the radio was doing before El Lobo took it. */
+  /** What the radio was doing before Jere took it. */
   private taken: { current: string; isOn: boolean } | null = null;
   private lobo: Track = songTrack(LOBO_SONG);
   private clubSong = 0;
@@ -181,7 +185,8 @@ export class SoundSystem {
     for (const listener of this.listeners) listener();
   }
 
-  private titles = () => this.tracks.map((track) => ({ id: track.id, title: track.title, isOwn: "own" in track }));
+  private titles = () =>
+    this.tracks.map((track) => ({ id: track.id, title: track.title, isOwn: "own" in track, isReserved: isReserved(track) }));
 
   /** Reads again the songs that the player added. */
   async refresh() {
@@ -191,7 +196,7 @@ export class SoundSystem {
       ...RADIO_SONGS.map(songTrack),
       ...own.map((song): Track => ({ id: `own-${song.id}`, title: song.title, own: song })),
     ];
-    // While El Lobo plays, a song that he wants can arrive.
+    // While Jere plays, a song that he wants can arrive.
     if (this.taken) {
       this.set({ tracks: this.titles() });
       if (this.pickLoboSong()) this.playRadio();
@@ -205,8 +210,7 @@ export class SoundSystem {
   private wake = () => {
     if (!this.context) {
       this.context = new AudioContext();
-      this.master = this.context.createGain();
-      this.master.connect(this.context.destination);
+      this.master = createOutput(this.context);
       this.applyVolume();
       this.radio = new Speaker(this.context, this.master, this.places.radio, 5);
       this.radio.tone.frequency.value = 5200;
@@ -253,7 +257,7 @@ export class SoundSystem {
     if (this.master) playReels(this.master, seconds);
   }
 
-  /** The howl of El Lobo, from where he is. */
+  /** The howl of Jere, from where he is. */
   howl(position: Position) {
     const { context, voice } = this;
     if (!context || !voice) return;
@@ -265,7 +269,7 @@ export class SoundSystem {
     }).catch(console.error);
   }
 
-  // --- El Lobo at the radio -----------------------------------------------------
+  // --- Jere at the radio -----------------------------------------------------
 
   /** His song, over and over: nobody changes it until `unlockRadio`. */
   lockRadio() {
@@ -290,9 +294,9 @@ export class SoundSystem {
     if (seconds !== this.view.lock) this.set({ lock: seconds });
   }
 
-  /** The player's "número cuatro" if they added it, or the original. True if it changed. */
+  /** The player's copy of his song if they added it, or the original. True if it changed. */
   private pickLoboSong(): boolean {
-    const own = this.tracks.find((track) => "own" in track && LOBO_TITLE.test(track.title));
+    const own = this.tracks.find(isReserved);
     const next = own ?? songTrack(LOBO_SONG);
     const isNew = next.id !== this.view.locked;
     this.lobo = next;
@@ -310,7 +314,8 @@ export class SoundSystem {
   }
 
   choose(id: string) {
-    if (this.taken) return;
+    const track = this.tracks.find((it) => it.id === id);
+    if (this.taken || !track || isReserved(track)) return;
     this.set({ current: id, isOn: true });
     this.playRadio();
   }
@@ -336,8 +341,9 @@ export class SoundSystem {
   }
 
   nextTrack = () => {
-    const index = this.tracks.findIndex(({ id }) => id === this.view.current);
-    const next = this.tracks[(index + 1) % this.tracks.length];
+    const list = this.tracks.filter((track) => !isReserved(track));
+    const index = list.findIndex(({ id }) => id === this.view.current);
+    const next = list[(index + 1) % list.length];
     this.choose(next.id);
   };
 

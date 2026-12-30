@@ -9,7 +9,7 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [ ] Desactivar el registro de usuarios nuevos en Supabase (**Authentication**)
 - [ ] Completar un ciclo de pescar, vender y comprar en la web
 - [x] Migraciones de las etapas 2 a 4 aplicadas y publicadas, con copia previa de los datos
-- [x] El evento de El Lobo verificado en la web, con sus diez minutos completos
+- [x] El evento de Jere verificado en la web, con sus diez minutos completos
 
 ## Hecho y probado en local
 
@@ -56,15 +56,22 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Carpa y manguruyú, que piden mejor tanza, anzuelo y caña
 - [x] Hojas del bosque más livianas para la placa de video, con la misma imagen
 
-### Etapa 4: casino, sonidos y El Lobo
+### Etapa 4: casino, sonidos y Jere
 
 - [x] Ruleta con rueda animada y distintas opciones de apuesta
 - [x] Tragamonedas de tres rodillos con símbolos del juego
 - [x] Apostar peces y puntos en los dos juegos, con resultados y premios decididos en el servidor
 - [x] Celebración al ganar: confeti, luces, sonido y animación del premio
 - [x] Efectos de sonido de la pesca, las tiendas, la mochila y el casino
-- [x] El Lobo: personaje que baila en el centro de la pista del boliche
+- [x] Jere: personaje que baila en el centro de la pista del boliche
 - [x] Evento con F: pose de lobo, aullido, carrera hasta la radio, canción en bucle y radio bloqueada diez minutos, y vuelta a la pista
+
+### Ajustes de personaje y sonido
+
+- [x] El Lobo pasa a llamarse Jere y lleva su nombre sobre la cabeza
+- [x] Jere pone la «canción de el lobo» si el jugador la agregó a su radio. No se publica: es música comercial
+- [x] Todo el juego suena más fuerte, sin recortes
+- [x] Shift para correr y barra espaciadora para un salto corto. La pesca por teclado pasa a Enter
 
 ### Etapa 5: sala secreta de Wasabi
 

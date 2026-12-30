@@ -11,6 +11,8 @@ import {
   Quaternion,
   Shape,
   SphereGeometry,
+  Sprite,
+  SpriteMaterial,
   TorusGeometry,
   Vector3,
   type BufferGeometry,
@@ -19,9 +21,9 @@ import {
 import { dance, Figure, idle, type Joint, type Look, type Pose } from "@/components/three/figure";
 import { GeometryBatch } from "@/components/three/GeometryBatch";
 import { createRandom, smoothstep } from "@/components/three/noise";
-import { createCanvas } from "@/components/three/textures";
+import { canvasTexture, createCanvas } from "@/components/three/textures";
 import type { Lobo, LoboState } from "@/features/game/lobo";
-import type { KitMaterials } from "./kit";
+import { gameFont, type KitMaterials } from "./kit";
 
 const LOOK: Look = {
   build: "man", skin: "#c48a66", hair: "#21140d", hairstyle: "short",
@@ -173,6 +175,23 @@ function pose(figure: Figure, { state, time: since, travelled }: Lobo, time: num
   }
 }
 
+/** His name, that floats over his head and is hidden by walls. */
+function createName(name: string) {
+  const { canvas, context } = createCanvas(256, 96);
+  context.fillStyle = "rgb(14 47 39 / 85%)";
+  context.beginPath();
+  context.roundRect(8, 8, 240, 80, 40);
+  context.fill();
+  context.fillStyle = "#f5f8ec";
+  context.font = `400 52px ${gameFont("display")}`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(name, 128, 52);
+  const sprite = new Sprite(new SpriteMaterial({ map: canvasTexture(canvas), depthWrite: false, toneMapped: false, fog: false }));
+  sprite.scale.set(0.4, 0.15, 1);
+  return sprite;
+}
+
 /** A soft round shadow: he moves, and the shadows of the scene are drawn once. */
 function createShade() {
   const { canvas, context } = createCanvas(128, 128);
@@ -200,7 +219,9 @@ export function createLobo(materials: KitMaterials): LoboModel {
   const outdoors = new MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
   const figures = [createFigure(materials.skin), createFigure(outdoors)];
   const root = new Group();
-  root.add(createShade(), ...figures.map(({ figure }) => figure.root));
+  const name = createName("Jere");
+  const head = new Vector3();
+  root.add(createShade(), name, ...figures.map(({ figure }) => figure.root));
 
   let last: LoboState = "dancing";
   let from: Pose[] = [];
@@ -224,6 +245,9 @@ export function createLobo(materials: KitMaterials): LoboModel {
         if (share < 1) figure.blend(from[i], share);
         mouth.visible = lobo.state === "howling";
       });
+      // Follows the head, down on all fours too.
+      root.worldToLocal(figures[isIndoors ? 0 : 1].figure.headPosition(head));
+      name.position.set(head.x, head.y + 0.46, head.z);
     },
   };
 }

@@ -384,6 +384,11 @@ export class Figure {
     if (look.build === "man") this.root.scale.setScalar(1.06);
   }
 
+  /** Where the head is in the world, for what floats over it. */
+  headPosition(target: Vector3) {
+    return this.bones.head.getWorldPosition(target);
+  }
+
   /** Radians: forward, turn and lean. */
   bend(joint: Joint, x: number, y: number, z: number) {
     this.bones[joint].rotation.set(x, y, z);

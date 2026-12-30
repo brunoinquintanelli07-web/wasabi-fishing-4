@@ -1,7 +1,7 @@
 import type { Point } from "./types.ts";
 
 /**
- * El Lobo: what he is doing and where he is. No Three.js here; the figure in
+ * Jere: what he is doing and where he is. No Three.js here; the figure in
  * features/venues/lobo.ts follows this.
  *
  * dancing → stopping → crouching → howling → rising → running → tuning →

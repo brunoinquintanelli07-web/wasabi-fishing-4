@@ -38,12 +38,14 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | --- | --- | --- |
 | Caminar | WASD | Joystick |
 | Mirar | Mouse o flechas | Arrastrar |
-| Lanzar, clavar y recoger | Clic o Espacio | Botón de acción |
+| Correr | Shift, mantenido | - |
+| Saltar | Barra espaciadora | - |
+| Lanzar, clavar y recoger | Clic o Enter | Botón de acción |
 | Cambiar carnada | Q | Tocar el equipo |
 | Mochila: equipo y peces | E | Mochila |
 | Elegir qué parte del equipo cambiar, con la mochila abierta | 1 a 7 | Tocar la parte |
 | Mapa | M | Mapa |
-| Usar una tienda, el casino, la radio o la pista, y hablarle a El Lobo | F | Botón que aparece al acercarse |
+| Usar una tienda, el casino, la radio o la pista, y hablarle a Jere | F | Botón que aparece al acercarse |
 | Canciones, junto a la radio | R | Canciones |
 | Silenciar | N | Parlante |
 | En la sala escondida, fumar una flor (ficción del juego) | G | Botón «Flores» |

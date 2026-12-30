@@ -95,7 +95,7 @@ export const isBehindSecretDoor = (x: number, z: number) => x < -4.7 && z > -5.5
 export const RADIO = { x: 9.16, z: 15.35 } as const;
 
 /**
- * The way of El Lobo, from the middle of the dance floor to the front of the
+ * The way of Jere, from the middle of the dance floor to the front of the
  * radio: out of the club, across the hall, through the only door and down the dock.
  */
 export const LOBO_PATH: [x: number, z: number][] = [

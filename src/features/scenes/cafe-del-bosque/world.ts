@@ -122,7 +122,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
       outdoors.visible = !isInside || isDoorSeen;
       interior.root.visible = isInside || isDoorSeen;
       if (interior.root.visible) interior.update(seconds, delta, frustum, camera.position, isInside, secret, offering);
-      // El Lobo crosses both sides.
+      // Jere crosses both sides.
       const isLoboIn = isIndoors(lobo.x, lobo.z);
       interior.lobo.root.visible = isLoboIn ? interior.root.visible : outdoors.visible;
       interior.lobo.update(seconds, lobo, floorHeight(lobo.x, lobo.z), isLoboIn, music.beat);

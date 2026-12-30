@@ -57,8 +57,10 @@
 - Las canciones de la radio y del boliche son originales del juego. Están grabadas en `public/musica/` y listadas en `src/features/audio/songs.ts`.
 - `scripts/songs/` las compone y las graba: `render.ts` necesita Chrome, ffmpeg y `playwright-core`. Sintetizarlas en el navegador del jugador lo dejaba sin memoria.
 - `SoundSystem` arranca con la primera tecla o clic, porque los navegadores no permiten sonido antes. La radio empieza encendida. El volumen y el silencio (N) quedan guardados en el navegador.
+- Todo el sonido sale por `output.ts`: el volumen del jugador, una ganancia extra, un limitador y un recorte suave de los picos, para que suene fuerte sin saturar.
+- Una canción propia llamada «canción de el lobo» queda reservada para Jere: no aparece para elegir ni entra en la lista de la radio. Ese archivo no está en el repositorio porque es música comercial.
 - Los efectos de pesca, tiendas, mochila y casino se sintetizan en `effects.ts`. El aullido es `public/sonidos/aullido.mp3`.
-- Mientras El Lobo tiene la radio no se puede cambiar de canción; el volumen y el silencio siguen funcionando. Pone la canción propia del jugador cuyo nombre diga «número cuatro»; si no hay, la original «Aullido en el muelle».
+- Mientras Jere tiene la radio no se puede cambiar de canción; el volumen y el silencio siguen funcionando. Pone la canción reservada si el jugador la agregó; si no, la original «Aullido en el muelle».
 - Cada jugador puede agregar canciones de su computadora. Quedan en su navegador (IndexedDB): no se suben al servidor ni al repositorio.
 - No agregar al repositorio música de otros autores sin su autorización.
 
@@ -104,7 +106,7 @@
 - Para apostar otro tipo de objeto: agregarlo a `STAKES`, a `place_bet` y al `check` de `bets.kind`.
 - Todo es virtual. No hay dinero real.
 
-## El Lobo
+## Jere
 
 - `game/lobo.ts` es la máquina de estados (bailar, parar, agacharse, aullar, levantarse, correr, sintonizar, poner el tema, irse y volver), sin Three.js. La prueban las pruebas de Node.
 - El recorrido hasta la radio es `LOBO_PATH` en `layout.ts`. Una prueba comprueba que se pueda caminar.

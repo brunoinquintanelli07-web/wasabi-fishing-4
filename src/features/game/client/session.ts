@@ -98,7 +98,7 @@ export interface Place {
   venues: Venue[];
   spots: FishingSpot[];
   spotAt: (x: number, z: number) => FishingSpot | undefined;
-  /** Where El Lobo runs, from the dance floor to the radio. */
+  /** Where Jere runs, from the dance floor to the radio. */
   lobo: { path: Point[]; radio: Point };
   /** Past the hidden door. */
   isBehindSecretDoor: (x: number, z: number) => boolean;
@@ -112,7 +112,7 @@ export const SPIN_SECONDS: Record<Game, number> = { roulette: 5, slots: 3.6 };
 const PRIZE_MS = 5500;
 /** Seconds between clicks of the reel of the rod. */
 const REEL_CLICK = 0.11;
-/** How close the player can get to El Lobo, in metres. */
+/** How close the player can get to Jere, in metres. */
 const LOBO_ROOM = 0.5;
 /** What sounds when a phase begins. */
 const PHASE_SOUNDS: Partial<Record<Phase, Effect>> = {
@@ -185,7 +185,7 @@ export class FishingSession {
   private reelClick = 0;
   private prizeTimer = 0;
   readonly betMemory: BetMemory = { kind: "points", points: 10, choice: "red" };
-  /** El Lobo, who dances until somebody talks to him. */
+  /** Jere, who dances until somebody talks to him. */
   readonly lobo: Lobo;
 
   /** Where the player stands and looks. The camera writes them. */
@@ -311,7 +311,7 @@ export class FishingSession {
   /** The line has to reach, and nobody takes it into the café. */
   canWalkTo(x: number, z: number): boolean {
     if (!this.secret.isOpen && this.place.isBehindSecretDoor(x, z)) return false;
-    // Nobody walks through El Lobo, but whoever is too close can step away.
+    // Nobody walks through Jere, but whoever is too close can step away.
     const gap = Math.hypot(this.lobo.x - x, this.lobo.z - z);
     if (gap < LOBO_ROOM && gap < Math.hypot(this.lobo.x - this.player.x, this.lobo.z - this.player.z)) return false;
     if (!this.isLineOut) return true;
@@ -369,11 +369,11 @@ export class FishingSession {
     if (near === "radio") {
       const locked = this.sounds.getView().lock;
       if (locked === null) this.sounds.toggleRadio();
-      else this.say(`El Lobo tiene la radio por ${formatClock(locked)} más.`);
+      else this.say(`Jere tiene la radio por ${formatClock(locked)} más.`);
     } else if (near === "lobo") {
       if (this.lobo.start(this.player)) {
         this.set({ near: null, isDancing: false });
-        this.say("El Lobo dejó de bailar y te está mirando…");
+        this.say("Jere dejó de bailar y te está mirando…");
       }
     } else if (near === "secretDoor") {
       this.secret.open();
@@ -482,7 +482,7 @@ export class FishingSession {
     if (isInSecret !== this.view.isInSecret || isSmoking !== this.view.isSmoking) this.set({ isInSecret, isSmoking });
   }
 
-  // --- El Lobo ----------------------------------------------------------------
+  // --- Jere ----------------------------------------------------------------
 
   private moveLobo(delta: number) {
     const { lobo, sounds } = this;
@@ -491,10 +491,10 @@ export class FishingSession {
     if (event === "howl") sounds.howl({ x: lobo.x, y: 1, z: lobo.z });
     else if (event === "lock") {
       sounds.lockRadio();
-      this.say("El Lobo se adueñó de la radio por diez minutos.");
+      this.say("Jere se adueñó de la radio por diez minutos.");
     } else if (event === "unlock") {
       sounds.unlockRadio();
-      this.say("El Lobo soltó la radio y vuelve a la pista.");
+      this.say("Jere soltó la radio y vuelve a la pista.");
     }
     sounds.setLock(lobo.lockLeft(now));
   }
