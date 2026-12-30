@@ -40,17 +40,27 @@ export function isBoxSeen(planes: Plane[], box: Box3): boolean {
   });
 }
 
+export interface Room {
+  box: Box3;
+  opening: Opening;
+  /** Position of the room that it opens into, when it is not the main one. */
+  parent?: number;
+}
+
 /** After the façade that hides the rooms, or before the outside that they hide. */
 const DRAWN = { fromOutside: 2.5, fromInside: -1 };
 
 /** Rooms joined by openings. Only draws what the eye can reach through them. */
 export class Rooms {
   private readonly items: { mesh: Mesh; box: Box3; room: number }[] = [];
-  private readonly rooms: { box: Box3; opening: Opening }[];
+  private readonly rooms: Room[];
   private readonly entrance: Opening;
 
-  /** Each room has one opening, to the main one. The entrance joins it to the outside. */
-  constructor(entrance: Opening, rooms: { box: Box3; opening: Opening }[]) {
+  /**
+   * Each room has one opening, to its parent or else to the main one. Parents go
+   * first. The entrance joins the main one to the outside.
+   */
+  constructor(entrance: Opening, rooms: Room[]) {
     this.entrance = entrance;
     this.rooms = rooms;
   }
@@ -68,10 +78,16 @@ export class Rooms {
 
   update(frustum: Frustum, eye: Vector3, isInside: boolean) {
     const here = this.rooms.findIndex(({ box }) => box.containsPoint(eye));
-    const main = isInside
-      ? here < 0 ? frustum.planes : lookThrough(frustum.planes, eye, this.rooms[here].opening)
-      : lookThrough(frustum.planes, eye, this.entrance);
-    const views = this.rooms.map(({ opening }, i) => (i === here ? frustum.planes : lookThrough(main, eye, opening)));
+    const through = (planes: Plane[], room: number) => lookThrough(planes, eye, this.rooms[room].opening);
+    let main = isInside ? frustum.planes : lookThrough(frustum.planes, eye, this.entrance);
+    // From a room, the main one is seen through every opening on the way.
+    for (let room = isInside ? here : -1; room >= 0; room = this.rooms[room].parent ?? -1) main = through(main, room);
+    const views: Plane[][] = [];
+    this.rooms.forEach(({ parent }, i) => {
+      if (i === here) views[i] = frustum.planes;
+      else if (here >= 0 && this.rooms[here].parent === i) views[i] = through(frustum.planes, here);
+      else views[i] = through(parent === undefined ? main : views[parent], i);
+    });
     const order = isInside ? DRAWN.fromInside : DRAWN.fromOutside;
     for (const { mesh, box, room } of this.items) {
       mesh.visible = isBoxSeen(room < 0 ? (here < 0 ? main : frustum.planes) : views[room], box);

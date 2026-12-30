@@ -107,7 +107,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
         await new Promise((resolve) => setTimeout(resolve, 30));
       }
     },
-    update(seconds, delta, camera, lobo) {
+    update(seconds, delta, camera, lobo, secret, offering) {
       time.value = seconds;
       water.update(seconds);
       // Only the door joins both sides, so the hidden one is not drawn.
@@ -121,7 +121,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
       if (!renderer.shadowMap.needsUpdate) vegetation.update(camera, frustum, isInside);
       outdoors.visible = !isInside || isDoorSeen;
       interior.root.visible = isInside || isDoorSeen;
-      if (interior.root.visible) interior.update(seconds, delta, frustum, camera.position, isInside);
+      if (interior.root.visible) interior.update(seconds, delta, frustum, camera.position, isInside, secret, offering);
       // El Lobo crosses both sides.
       const isLoboIn = isIndoors(lobo.x, lobo.z);
       interior.lobo.root.visible = isLoboIn ? interior.root.visible : outdoors.visible;

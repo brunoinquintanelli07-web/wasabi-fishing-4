@@ -118,6 +118,8 @@ export class Controls {
     } else if (event.code === "Space") {
       event.preventDefault();
       this.session.press();
+    } else if (event.code === "KeyG") {
+      this.session.smoke();
     } else if (event.code === "KeyQ") {
       this.session.nextBait();
     } else if (event.code in MOVES || event.code in TURNS) {

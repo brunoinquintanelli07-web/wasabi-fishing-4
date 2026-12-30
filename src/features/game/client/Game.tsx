@@ -21,6 +21,7 @@ import { FishMarket, TackleShop } from "./Shop";
 import { Slots } from "./Slots";
 import { Stage, type SceneDefinition } from "./Stage";
 import { TouchControls } from "./TouchControls";
+import { WasabiTalk } from "./WasabiTalk";
 
 export interface GameProps {
   /** Progress loaded by the server with the page. */
@@ -108,6 +109,11 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
       {view.panel === "slots" && (
         <Panel label="Tragamonedas" onClose={close} size="wide">
           <Slots view={view} memory={session.betMemory} onBet={bet} />
+        </Panel>
+      )}
+      {view.panel === "wasabi" && (
+        <Panel label="Wasabi" onClose={close}>
+          <WasabiTalk onAccept={() => session.drink()} onRefuse={() => session.refuseFlask()} />
         </Panel>
       )}
       {view.panel === "radio" && (

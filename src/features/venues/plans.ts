@@ -5,7 +5,9 @@
  * Each plan has its own origin and its customers arrive from +z.
  */
 /** "lobo" moves around: the game places it. */
-export type VenueKind = "fishmonger" | "tackle" | "casino" | "slots" | "dance" | "dj" | "radio" | "lobo";
+export type VenueKind =
+  | "fishmonger" | "tackle" | "casino" | "slots" | "dance" | "dj" | "radio" | "lobo"
+  | "secretDoor" | "wasabi" | "plant";
 
 export interface Rect {
   left: number;
@@ -17,6 +19,8 @@ export interface Rect {
 /** Somewhere that reacts to the F key. */
 export interface Venue {
   kind: VenueKind;
+  /** Which one, when there are several. */
+  id?: number;
   x: number;
   z: number;
   /** How close the player has to be, in metres. */
@@ -43,6 +47,9 @@ export const VENUE_NAMES: Record<VenueKind, string> = {
   dj: "Cabina del DJ",
   radio: "Radio Wasabi",
   lobo: "El Lobo",
+  secretDoor: "Pared",
+  wasabi: "Wasabi",
+  plant: "Planta",
 };
 
 /** Counter along z = 0 and the seller behind it. */

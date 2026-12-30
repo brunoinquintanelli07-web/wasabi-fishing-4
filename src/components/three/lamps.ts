@@ -31,8 +31,9 @@ export class LampLighting {
 
   private readonly lit = new WeakSet<MeshStandardMaterial>();
 
-  constructor(floor: number) {
+  constructor(floor: number, ambient?: string) {
     this.uniforms.lampFloor.value = floor;
+    if (ambient) (this.uniforms.lampAmbient.value as Color).set(ambient);
   }
 
   add(lamp: Lamp): Lamp {

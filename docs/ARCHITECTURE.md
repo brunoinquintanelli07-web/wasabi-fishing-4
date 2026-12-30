@@ -111,6 +111,16 @@
 - `venues/lobo.ts` es el modelo y sus poses, sobre `Figure`. Hay una copia para el interior y otra para el exterior, porque las luces de adentro no alcanzan afuera.
 - Los diez minutos se miden con el reloj, así que siguen corriendo con la pestaña en segundo plano. El evento es de cada navegador: los demás jugadores no lo ven y recargar la página lo reinicia.
 
+## Sala secreta
+
+- Está en el ala sin usar, detrás de la pared sur del boliche. Medidas, plantas y obstáculos en `layout.ts` (`INTERIOR.secret`, `SECRET`).
+- `game/secret.ts` guarda lo que pasa ahí (puerta, flores, frasco y humo), sin Three.js y sin servidor: se olvida al recargar.
+- `secretRoom.ts` construye la sala con su propio `LampLighting`: los 16 cupos del café están llenos. Con la puerta cerrada no se dibuja.
+- `Rooms` admite una habitación que da a otra (`parent`), para recortar lo que se ve a través de dos aberturas.
+- `Haze.ts` copia el cuadro ya dibujado y lo deforma: es el mareo del frasco (diez segundos) y el humo. `SmokeProp.ts` es la mano.
+- `prefers-reduced-motion` quita el movimiento y deja los colores.
+- Todo es ficción del juego: no hay ni debe haber instrucciones de consumo real.
+
 ## Ranking y capturas
 
 - `src/features/scoreboard/` contiene las consultas y las listas. Las páginas `/ranking` y `/historial` y el panel del juego usan las mismas.

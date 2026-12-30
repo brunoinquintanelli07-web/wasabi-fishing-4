@@ -46,6 +46,7 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | Usar una tienda, el casino, la radio o la pista, y hablarle a El Lobo | F | Botón que aparece al acercarse |
 | Canciones, junto a la radio | R | Canciones |
 | Silenciar | N | Parlante |
+| En la sala escondida, fumar una flor (ficción del juego) | G | Botón «Flores» |
 | Ranking e historial | P | Ranking |
 
 ## Estado

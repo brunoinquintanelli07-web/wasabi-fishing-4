@@ -65,6 +65,31 @@ const notes = (output: GainNode, hertz: number[], step: number, seconds: number,
   hertz.forEach((from, i) => tone(output, { at: i * step, from, seconds, volume, type }));
 
 export const EFFECTS = {
+  /** A latch and old hinges. */
+  door: (out: GainNode) => {
+    tone(out, { from: 900, to: 300, seconds: 0.07, volume: 0.25, type: "square" });
+    tone(out, { at: 0.14, from: 190, to: 95, seconds: 0.9, volume: 0.13, type: "sawtooth" });
+    noise(out, { at: 0.14, from: 500, to: 1400, seconds: 0.8, volume: 0.08, filter: "bandpass" });
+  },
+  /** Leaves and a stem that snaps. */
+  pick: (out: GainNode) => {
+    noise(out, { from: 4200, to: 2200, seconds: 0.22, volume: 0.16, filter: "bandpass" });
+    tone(out, { at: 0.12, from: 520, to: 880, seconds: 0.09, volume: 0.14 });
+  },
+  sip: (out: GainNode) => {
+    for (const at of [0, 0.22, 0.4]) tone(out, { at, from: 260, to: 620, seconds: 0.11, volume: 0.22, type: "sine" });
+  },
+  /** A long breath in and a longer one out. */
+  puff: (out: GainNode) => {
+    noise(out, { at: 0.9, from: 500, to: 1700, seconds: 1.1, volume: 0.13, filter: "bandpass" });
+    noise(out, { at: 2.7, from: 1400, to: 300, seconds: 1.6, volume: 0.16 });
+  },
+  /** Wavering notes while the view swims. */
+  trip: (out: GainNode) => {
+    for (let i = 0; i < 20; i++) {
+      tone(out, { at: i * 0.5, from: 196 * (1 + (i % 4) * 0.25), to: 220 * (1 + ((i + 2) % 5) * 0.2), seconds: 1.1, volume: 0.07, type: "sine" });
+    }
+  },
   /** The rod cuts the air and the line leaves. */
   cast: (out: GainNode) => noise(out, { from: 500, to: 3200, seconds: 0.45, volume: 0.22, filter: "bandpass" }),
   splash: (out: GainNode) => {

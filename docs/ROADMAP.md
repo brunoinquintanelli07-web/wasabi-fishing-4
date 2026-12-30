@@ -8,7 +8,8 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Las ocho cuentas inician sesión en la web y la sesión sigue tras recargar
 - [ ] Desactivar el registro de usuarios nuevos en Supabase (**Authentication**)
 - [ ] Completar un ciclo de pescar, vender y comprar en la web
-- [ ] Aplicar en Supabase las migraciones de las etapas 2 a 4 y publicarlas en `main`
+- [x] Migraciones de las etapas 2 a 4 aplicadas y publicadas, con copia previa de los datos
+- [x] El evento de El Lobo verificado en la web, con sus diez minutos completos
 
 ## Hecho y probado en local
 
@@ -65,6 +66,17 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] El Lobo: personaje que baila en el centro de la pista del boliche
 - [x] Evento con F: pose de lobo, aullido, carrera hasta la radio, canción en bucle y radio bloqueada diez minutos, y vuelta a la pista
 
+### Etapa 5: sala secreta de Wasabi
+
+- [x] Puerta secreta en una pared del boliche
+- [x] Habitación oculta con muchas plantas de marihuana, iluminación ambiental y recorrido en primera persona, con el mismo estilo gráfico
+- [x] NPC Wasabi: adulto joven, alto, delgado y de piel verde, dentro de la sala
+- [x] Con F ofrece un frasquito misterioso sin etiquetas, que se puede aceptar o rechazar
+- [x] Al aceptarlo: mareo, distorsión y cambio de colores durante exactamente 10 segundos; después la visión vuelve de a poco a la normalidad
+- [x] Recoger flores de las plantas
+- [x] Animación ficticia de fumar con efectos visuales temporales, sin instrucciones de consumo real
+- [x] Validar animaciones, colisiones, interacciones y rendimiento antes de publicar
+
 ## Después
 
 - [ ] Probar en teléfonos reales
@@ -72,16 +84,3 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [ ] Autorización para incluir en la radio canciones de otros autores
 - [ ] Fotos de Casa del Río de Wasabi y Casa de Lulú
 - [ ] Casa del Río de Wasabi y Casa de Lulú (pendientes a propósito)
-
-## Al final: sala secreta de Wasabi
-
-No empezar hasta que todo lo anterior de Café del Bosque esté terminado, probado y publicado.
-
-- [ ] Puerta secreta en una pared del boliche
-- [ ] Habitación oculta con muchas plantas de marihuana, iluminación ambiental y recorrido en primera persona, con el mismo estilo gráfico
-- [ ] NPC Wasabi: adulto joven, alto, delgado y de piel verde, dentro de la sala
-- [ ] Con F ofrece un frasquito misterioso sin etiquetas, que se puede aceptar o rechazar
-- [ ] Al aceptarlo: mareo, distorsión y cambio de colores durante exactamente 10 segundos; después la visión vuelve de a poco a la normalidad
-- [ ] Recoger flores de las plantas
-- [ ] Animación ficticia de fumar con efectos visuales temporales, sin instrucciones de consumo real
-- [ ] Validar animaciones, colisiones, interacciones y rendimiento antes de publicar

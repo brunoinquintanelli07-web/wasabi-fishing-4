@@ -47,10 +47,13 @@ export const INTERIOR = {
   /** Behind the wall with the sign. */
   casino: { left: -4.6, right: 4.55, back: -5.25, front: -0.35 },
   club: { left: -10.15, right: -4.35, back: -15.7, front: -5.25 },
+  /** Hidden room behind the south wall of the club, in the unused wing. */
+  secret: { left: -10.15, right: -4.75, back: -5.15, front: -0.45 },
   /** Openings: `from` and `to` along the wall, and height over the floor. */
   door: { from: 5.5, to: 7, height: 2.08 },
   casinoDoor: { from: -2.3, to: 2.3, height: 2.6 },
   clubDoor: { from: -9.55, to: -7.95, height: 2.2 },
+  secretDoor: { from: -6.05, to: -4.95, height: 2.15 },
 } as const;
 
 /** The roof of the wings goes down towards the back. */
@@ -64,6 +67,29 @@ export const VENUE_PLACES = {
 } satisfies Record<string, PlacedVenue>;
 
 const PLACED = Object.values(VENUE_PLACES).map(placeVenue);
+
+/** What the hidden room holds. */
+export const SECRET = {
+  wasabi: { x: -7.5, z: -1.75 },
+  table: { left: -8.15, right: -6.95, back: -3.55, front: -2.85 },
+  /** Rows of pots along the walls. */
+  plants: [
+    [-9.62, -4.3], [-9.65, -3.5], [-9.65, -2.7], [-9.65, -1.85],
+    [-9.55, -0.95], [-8.65, -0.9], [-7.75, -0.85], [-6.8, -0.9], [-5.9, -0.9],
+    [-5.18, -1.75], [-5.18, -2.65], [-5.18, -3.55],
+    [-8.75, -4.68], [-7.8, -4.68], [-6.85, -4.68],
+  ] as [x: number, z: number][],
+  /** Furniture and rows of plants that block the way. */
+  blocks: [
+    { left: -10.15, right: -9.2, back: -5.15, front: -0.45 },
+    { left: -10.15, right: -4.75, back: -1.3, front: -0.45 },
+    { left: -5.6, right: -4.75, back: -3.95, front: -1.3 },
+    { left: -9.2, right: -6.45, back: -5.15, front: -4.25 },
+  ],
+} as const;
+
+/** Past the hidden door, where nobody walks while it is shut. */
+export const isBehindSecretDoor = (x: number, z: number) => x < -4.7 && z > -5.5 && z < 0;
 
 /** Radio on a crate at the end of the dock. */
 export const RADIO = { x: 9.16, z: 15.35 } as const;
@@ -81,6 +107,9 @@ export const LOBO_PATH: [x: number, z: number][] = [
 export const VENUES: Venue[] = [
   ...PLACED.flatMap(({ uses }) => uses),
   { kind: "radio", x: RADIO.x, z: RADIO.z, radius: 1.5 },
+  { kind: "secretDoor", x: -5.5, z: -5.75, radius: 0.85, look: { x: -5.5, y: 1.3, z: -5.25 } },
+  { kind: "wasabi", ...SECRET.wasabi, radius: 1.5 },
+  ...SECRET.plants.map(([x, z], id): Venue => ({ kind: "plant", id, x, z, radius: 1.15 })),
 ];
 
 /** Furniture of the hall that does not belong to an establishment. */
@@ -126,6 +155,9 @@ export const WALKABLE: (Rect & { height: number })[] = [
   indoors({ left: -2, right: 2, back: -5.7, front: -4.8 }),
   inset(INTERIOR.club),
   indoors({ left: -4.8, right: -3.6, back: -9.25, front: -8.25 }),
+  // Hidden room and its doorway
+  inset(INTERIOR.secret),
+  indoors({ left: -5.8, right: -5.2, back: -5.8, front: -4.7 }),
 ];
 
 /** Round things that block the way. */
@@ -140,6 +172,7 @@ const CIRCLES = [
   ...FURNITURE.tables,
   ...FURNITURE.armchairs,
   ...PLACED.flatMap(({ people }) => people),
+  { ...SECRET.wasabi, radius: 0.35 },
 ];
 
 /** Rectangular furniture. */
@@ -148,6 +181,8 @@ export const BLOCKS: Rect[] = [
   FURNITURE.coffeeBar,
   FURNITURE.fireplace,
   ...PLACED.flatMap(({ blocks }) => blocks),
+  ...SECRET.blocks,
+  SECRET.table,
 ];
 const SHOULDER = 0.25;
 

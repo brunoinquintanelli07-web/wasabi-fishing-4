@@ -8,6 +8,9 @@ import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
 import type { Game } from "../casino";
 import type { Lobo } from "../lobo";
+import { SMOKE_SECONDS, type Secret } from "../secret";
+import { Haze } from "./Haze";
+import { SmokeProp } from "./SmokeProp";
 import { PLAYER_LAYER, Rig } from "./Rig";
 import { Showcase } from "./Showcase";
 import { SPIN_SECONDS, type FishingSession, type Place } from "./session";
@@ -15,7 +18,8 @@ import { SPIN_SECONDS, type FishingSession, type Place } from "./session";
 export interface World {
   root: Group;
   environment: Texture;
-  update: (time: number, delta: number, camera: Camera, lobo: Lobo) => void;
+  /** `offering` is true while Wasabi holds the flask out. */
+  update: (time: number, delta: number, camera: Camera, lobo: Lobo, secret: Secret, offering: boolean) => void;
   /** Compiles every shader without blocking the page. */
   prepare: (scene: Scene, camera: Camera) => Promise<unknown>;
   splash: (x: number, z: number, strength: number) => void;
@@ -69,6 +73,7 @@ class Walker {
   private height: number;
   private steps = 0;
   private groove = 0;
+  private dizzy = 0;
   private readonly scene: SceneDefinition;
   readonly position: { x: number; z: number };
 
@@ -97,11 +102,11 @@ class Walker {
     controls.pitch = MathUtils.damp(controls.pitch, Math.atan2(look.y - EYES, Math.hypot(dx, dz)), 5, delta);
   }
 
-  /** Returns the walking speed. */
-  update(delta: number, camera: Camera, controls: Controls, session: FishingSession) {
+  /** Returns the walking speed. `isStill` spares the head from the flask. */
+  update(delta: number, camera: Camera, controls: Controls, session: FishingSession, isStill: boolean) {
     controls.update(delta);
-    const isStill = session.getView().panel !== null || session.stage !== null;
-    const move = isStill ? { x: 0, y: 0 } : controls.move();
+    const isHeld = session.getView().panel !== null || session.stage !== null;
+    const move = isHeld ? { x: 0, y: 0 } : controls.move();
     if (move.x || move.y) session.stopDancing();
     if (session.stage) this.watch(session.stage, delta, controls);
     const sin = Math.sin(controls.yaw);
@@ -135,7 +140,15 @@ class Walker {
       this.height + EYES + bob - Math.abs(Math.cos(beat)) * 0.06 * this.groove,
       position.z - sway * sin,
     );
-    camera.rotation.set(controls.pitch, controls.yaw, -sway * 0.35, "YXZ");
+    // Dizziness: the head rolls and the eyes wander.
+    const trip = isStill ? 0 : session.secret.tripLevel(Date.now());
+    this.dizzy += delta;
+    camera.rotation.set(
+      controls.pitch + Math.sin(this.dizzy * 1.3) * 0.07 * trip,
+      controls.yaw + Math.sin(this.dizzy * 0.9) * 0.09 * trip,
+      -sway * 0.35 + Math.sin(this.dizzy * 1.9) * 0.13 * trip,
+      "YXZ",
+    );
     session.player.set(position.x, this.height, position.z);
     session.heading.set(-sin, 0, -cos);
     return speed;
@@ -163,6 +176,10 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
   const walker = useMemo(() => new Walker(definition), [definition]);
   const rig = useMemo(() => new Rig(session, world.splash), [session, world]);
   const showcase = useMemo(() => new Showcase(world.environment), [world]);
+  const [haze] = useState(() => new Haze());
+  const [smoke] = useState(() => new SmokeProp());
+
+  useEffect(() => () => haze.dispose(), [haze]);
 
   useEffect(() => dress(scene, camera, definition), [scene, camera, definition]);
   useEffect(() => fit(camera, size.width / size.height), [camera, size]);
@@ -206,21 +223,29 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
     if (!controls.current) return;
     // After a pause, continue from where it stopped.
     const delta = Math.min(frame, 0.1);
-    const speed = walker.update(delta, camera, controls.current, session);
+    const speed = walker.update(delta, camera, controls.current, session, isStill);
     camera.updateMatrixWorld();
     session.update(delta);
     rig.update(delta, camera, isStill ? 0 : speed);
     session.sounds.update(clock.elapsedTime, session.player, session.heading);
-    if (!session.exhibit) world.update(clock.elapsedTime, delta, camera, session.lobo);
+    smoke.update(camera, session.secret.smokeSeconds(Date.now()));
+    if (!session.exhibit) {
+      world.update(clock.elapsedTime, delta, camera, session.lobo, session.secret, session.getView().panel === "wasabi");
+    }
   });
 
   // With a priority, this replaces the drawing of the canvas.
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     if (session.exhibit) {
       showcase.draw(renderer, scene, camera, session.exhibit, delta, isStill);
     } else {
       showcase.close();
       renderer.render(scene, camera);
+      const now = Date.now();
+      // The smoke comes on as it is breathed in and clears at the end.
+      const lit = session.secret.smokeSeconds(now);
+      const smoked = lit === null ? 0 : Math.max(0, Math.min(1, (lit - 1.2) / 1.5, (SMOKE_SECONDS - lit) / 1.5));
+      haze.draw(renderer, session.secret.tripLevel(now), smoked, clock.elapsedTime, isStill);
     }
   }, 1);
 
@@ -231,6 +256,7 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
       <primitive object={world.root} />
       <primitive object={rig.hands} />
       <primitive object={rig.water} />
+      <primitive object={smoke.root} />
     </>
   );
 }

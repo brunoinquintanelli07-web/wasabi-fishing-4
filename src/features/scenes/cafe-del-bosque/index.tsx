@@ -9,6 +9,7 @@ import {
   FISHING_SPOTS,
   floorHeight,
   INTERIOR,
+  isBehindSecretDoor,
   isFishable,
   isIndoors,
   isOnDock,
@@ -35,6 +36,7 @@ const DEFINITION: SceneDefinition = {
   spots: FISHING_SPOTS,
   spotAt,
   lobo: { path: LOBO_PATH, radio: [RADIO.x, RADIO.z] },
+  isBehindSecretDoor,
   chart: {
     bounds: { left: -21, right: 31, back: -18, front: 41 },
     shoreDistance,

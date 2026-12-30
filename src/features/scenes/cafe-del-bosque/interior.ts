@@ -29,8 +29,10 @@ import type { Rect } from "@/features/venues/plans";
 import { createTackleShop } from "@/features/venues/tackleShop";
 import { createLobo, type LoboModel } from "@/features/venues/lobo";
 import type { Game } from "@/features/game/casino";
-import { BLOCKS, ceilingHeight, FURNITURE, INTERIOR, VENUE_PLACES } from "./layout";
+import { BLOCKS, ceilingHeight, FURNITURE, INTERIOR, isBehindSecretDoor, VENUE_PLACES } from "./layout";
 import type { Materials } from "./materials";
+import { createSecretRoom, southPanels } from "./secretRoom";
+import type { Secret } from "@/features/game/secret";
 
 const LOG = ["#7a543a", "#6d4a33", "#845d41", "#745039"];
 const FLOOR = ["#6f4d36", "#7b563c", "#674731", "#80593f", "#735039"];
@@ -38,7 +40,7 @@ const BEAM = "#5b3f2d";
 /** What fills the joints between logs. */
 const CHINK = "#5a4230";
 const CLUB_WALL = "#2b2639";
-const { floor, hall, nook, casino, club, door, casinoDoor, clubDoor } = INTERIOR;
+const { floor, hall, nook, casino, club, secret, door, casinoDoor, clubDoor, secretDoor } = INTERIOR;
 
 /** Small warm room, blurred, that shiny things reflect. */
 function createReflections(renderer: WebGLRenderer) {
@@ -171,7 +173,7 @@ function createFire() {
 
 export interface Interior {
   root: Group;
-  update: (time: number, delta: number, frustum: Frustum, eye: Vector3, isInside: boolean) => void;
+  update: (time: number, delta: number, frustum: Frustum, eye: Vector3, isInside: boolean, secret: Secret, offering: boolean) => void;
   spin: (game: Game, section: number, seconds: number) => void;
   celebrate: (game: Game) => void;
   /** Lit by the lamps, but he also goes out: the world places him. */
@@ -188,7 +190,8 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   const root = new Group();
   const lighting = new LampLighting(floor);
   const wood = { map: outside.wood.map!, bumpMap: outside.wood.bumpMap! };
-  const materials = createKitMaterials(lighting, wood, createReflections(renderer));
+  const reflections = createReflections(renderer);
+  const materials = createKitMaterials(lighting, wood, reflections);
   const random = createRandom(1874);
   const pieces = new Pieces(random);
   const { paint, gloss, metal, glow } = pieces;
@@ -245,13 +248,33 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
     paint.box({ size: [0.04, 2.4, to - from], position: [club.right - 0.01, floor + 1.2, (from + to) / 2], color: CLUB_WALL });
     glow.box({ size: [0.02, 0.025, to - from - 0.1], position: [club.right - 0.04, floor + 0.32, (from + to) / 2], color: "#ff3f8b" });
   }
-  paint.box({ size: [club.right - club.left, 3.6, 0.04], position: [(club.left + club.right) / 2, floor + 1.8, club.front - 0.01], color: CLUB_WALL });
+  // The south wall of the club, with the hidden doorway.
+  const lintel = 3.6 - secretDoor.height;
+  for (const [from, to, bottom, tall] of [
+    [club.left, secretDoor.from, 0, 3.6], [secretDoor.to, club.right, 0, 3.6],
+    [secretDoor.from, secretDoor.to, secretDoor.height, lintel],
+  ]) {
+    paint.box({ size: [to - from, tall, 0.04], position: [(from + to) / 2, floor + bottom + tall / 2, club.front - 0.01], color: CLUB_WALL });
+  }
+  for (const { x, y, color, onDoor } of southPanels()) {
+    if (!onDoor) paint.box({ size: [0.5, 0.6, 0.02], position: [x, floor + y, club.front - 0.04], color });
+  }
+  // Its reveal and threshold, and a thread of green light under the door.
+  const middle = (secretDoor.from + secretDoor.to) / 2;
+  const span = secretDoor.to - secretDoor.from;
+  for (const x of [secretDoor.from - 0.02, secretDoor.to + 0.02]) pieces.board([0.04, secretDoor.height, 0.14], [x, floor + secretDoor.height / 2, secret.back - 0.04], "#2b1f18");
+  pieces.board([span + 0.08, 0.04, 0.14], [middle, floor + secretDoor.height + 0.02, secret.back - 0.04], "#2b1f18");
+  pieces.board([span, 0.05, 0.16], [middle, floor - 0.022, secret.back - 0.05], "#3a2a20");
+  glow.box({ size: [span - 0.14, 0.012, 0.012], position: [middle, floor + 0.008, club.front - 0.045], color: "#4dff5a" });
 
   // Closed walls behind the panels of the casino and the club
   for (const [area, color] of [[casino, "#6d1f29"], [club, CLUB_WALL]] as const) {
     closeWall(pieces, "z", area.left - 0.06, area.back + 0.35, area.front + 0.1, ceilingHeight, color);
-    closeWall(pieces, "x", area.front + 0.06, area.left - 0.1, area.right + 0.1, flat(area.front), color);
   }
+  closeWall(pieces, "x", casino.front + 0.06, casino.left - 0.1, casino.right + 0.1, flat(casino.front), "#6d1f29");
+  closeWall(pieces, "x", club.front + 0.06, club.left - 0.1, secretDoor.from - 0.04, flat(club.front), CLUB_WALL);
+  closeWall(pieces, "x", club.front + 0.06, secretDoor.to + 0.04, club.right + 0.1, flat(club.front), CLUB_WALL);
+  closeWall(pieces, "x", club.front + 0.06, secretDoor.from - 0.04, secretDoor.to + 0.04, flat(club.front), CLUB_WALL, floor + secretDoor.height + 0.04);
   closeWall(pieces, "z", casino.right + 0.06, casino.back + 0.35, casino.front + 0.1, ceilingHeight, "#6d1f29");
   closeWall(pieces, "x", club.back - 0.06, club.left - 0.1, club.right + 0.1, flat(club.back), CLUB_WALL);
 
@@ -529,6 +552,7 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   const rooms = new Rooms(doorway, [
     { box: roomBox(casino), opening: opening(casinoDoor.from, casinoDoor.to, casino.back - 0.15, casino.back + 0.15, casinoDoor.height) },
     { box: roomBox(club), opening: opening(club.right, hall.left, clubDoor.from, clubDoor.to, clubDoor.height) },
+    { box: roomBox(secret), opening: opening(secretDoor.from, secretDoor.to, club.front - 0.05, secret.back + 0.05, secretDoor.height), parent: 1 },
   ]);
   rooms.add(root);
 
@@ -562,6 +586,10 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
 
   lighting.update();
 
+  const hidden = createSecretRoom(materials, wood, reflections);
+  root.add(hidden.root, hidden.door);
+  rooms.add(hidden.root, 0.3);
+
   const flicker = (seconds: number, it: Lamp) => {
     it.intensity = 10 + Math.sin(seconds * 9.1) * 0.9 + Math.sin(seconds * 14.7) * 0.7 + Math.sin(seconds * 3.3) * 0.7;
   };
@@ -571,8 +599,11 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
     celebrate: casinoModel.celebrate,
     lobo: createLobo(materials),
     isDoorSeen: (frustum) => frustum.intersectsBox(doorway),
-    update(seconds, delta, frustum, eye, isInside) {
+    update(seconds, delta, frustum, eye, isInside, state, offering) {
       rooms.update(frustum, eye, isInside);
+      // Nothing to draw behind a shut door, unless someone is in there.
+      hidden.root.visible = state.isOpen || isBehindSecretDoor(eye.x, eye.z);
+      hidden.update(seconds, delta, eye, state, offering);
       fire.uniforms.time.value = seconds;
       flicker(seconds, firelight);
       for (const venue of venues) venue.update?.(seconds, delta);

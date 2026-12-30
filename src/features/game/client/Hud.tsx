@@ -90,6 +90,15 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
 
       <RadioLock sounds={session.sounds} />
 
+      {view.isInSecret && !panel && (
+        <button type="button" className={styles.pocket} aria-keyshortcuts="G" disabled={!view.flowers || view.isSmoking} onClick={() => session.smoke()}>
+          Flores: <strong>{view.flowers}</strong>
+          <span>
+            <kbd>G</kbd> {view.isSmoking ? "Fumando…" : "Armar y fumar"}
+          </span>
+        </button>
+      )}
+
       {phase !== "caught" && !panel && !view.spin && <span className={styles.sight} aria-hidden="true" />}
 
       <div className={styles.bottom}>
@@ -139,6 +148,9 @@ const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
   casino: "Jugar a la ruleta",
   slots: "Jugar a la tragamonedas",
   lobo: "Hablarle a El Lobo",
+  secretDoor: "Revisar la pared",
+  wasabi: "Hablar con Wasabi",
+  plant: "Recoger una flor",
   dj: "Pedir otro tema",
 };
 

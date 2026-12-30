@@ -25,6 +25,7 @@ import type { Effect } from "@/features/audio/effects";
 import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Venue, VenueKind } from "@/features/venues/plans";
 import { Lobo } from "../lobo";
+import { POCKET, Secret } from "../secret";
 import type { BetResult, FishingSpot, GameState, Point, StoredFish } from "../types";
 import { act, RequestError } from "./api";
 import type { Exhibit } from "./Showcase";
@@ -43,7 +44,7 @@ export type Phase =
 
 /** Panels opened from anywhere with a key, and those of an establishment. */
 export type FreePanel = "ranking" | "backpack" | "map";
-export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "slots" | "radio" | null;
+export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "slots" | "radio" | "wasabi" | null;
 
 /** What a player bets, and on which game. */
 export type Stake = { game: Game; choice?: string } & (
@@ -74,6 +75,10 @@ export interface View {
   near: VenueKind | null;
   isIndoors: boolean;
   isDancing: boolean;
+  /** In the hidden room, with what was picked there. */
+  isInSecret: boolean;
+  flowers: number;
+  isSmoking: boolean;
   message: { text: string; bad: boolean } | null;
   caught: StoredFish | null;
   /** A bet in progress. The section is known when the server answers. */
@@ -95,6 +100,8 @@ export interface Place {
   spotAt: (x: number, z: number) => FishingSpot | undefined;
   /** Where El Lobo runs, from the dance floor to the radio. */
   lobo: { path: Point[]; radio: Point };
+  /** Past the hidden door. */
+  isBehindSecretDoor: (x: number, z: number) => boolean;
 }
 
 const SHORTEST_CAST = 3.5;
@@ -222,12 +229,16 @@ export class FishingSession {
   readonly place: Place;
   readonly sounds: SoundSystem;
 
+  readonly secret = new Secret();
+  private nearPlant = 0;
+
   constructor(place: Place, game: GameState, sounds: SoundSystem) {
     this.place = place;
     this.sounds = sounds;
     this.lobo = new Lobo(place.lobo.path, place.lobo.radio);
     this.view = {
-      phase: "ready", game, panel: null, near: null, isIndoors: false, isDancing: false, message: null, caught: null,
+      phase: "ready", game, panel: null, near: null, isIndoors: false, isDancing: false,
+      isInSecret: false, flowers: 0, isSmoking: false, message: null, caught: null,
       spin: null, prize: null, busy: false, signedOut: false,
     };
   }
@@ -299,6 +310,7 @@ export class FishingSession {
 
   /** The line has to reach, and nobody takes it into the café. */
   canWalkTo(x: number, z: number): boolean {
+    if (!this.secret.isOpen && this.place.isBehindSecretDoor(x, z)) return false;
     // Nobody walks through El Lobo, but whoever is too close can step away.
     const gap = Math.hypot(this.lobo.x - x, this.lobo.z - z);
     if (gap < LOBO_ROOM && gap < Math.hypot(this.lobo.x - this.player.x, this.lobo.z - this.player.z)) return false;
@@ -331,14 +343,19 @@ export class FishingSession {
       const venues: Venue[] = lobo.isBusy
         ? this.place.venues
         : [...this.place.venues, { kind: "lobo", x: lobo.x, z: lobo.z, radius: 1.4 }];
-      for (const { kind, x, z, radius, look } of venues) {
+      const now = Date.now();
+      for (const { kind, id, x, z, radius, look } of venues) {
         if (this.isLineOut && kind !== "radio") continue;
+        // An open door is not looked for, and a bare plant has nothing to give.
+        if (kind === "secretDoor" && this.secret.isOpen) continue;
+        if (kind === "plant" && this.secret.isBare(id!, now)) continue;
         const distance = Math.hypot(x - this.player.x, z - this.player.z);
         const [dx, dz] = [(look?.x ?? x) - this.player.x, (look?.z ?? z) - this.player.z];
         const isAhead = (!look && distance < 0.7) || (dx * this.heading.x + dz * this.heading.z) / Math.hypot(dx, dz) > 0.1;
         if (distance > radius || distance > nearest || !isAhead) continue;
         nearest = distance;
         near = kind;
+        if (kind === "plant") this.nearPlant = id!;
       }
     }
     const isIndoors = this.place.isIndoors(this.player.x, this.player.z);
@@ -358,6 +375,12 @@ export class FishingSession {
         this.set({ near: null, isDancing: false });
         this.say("El Lobo dejó de bailar y te está mirando…");
       }
+    } else if (near === "secretDoor") {
+      this.secret.open();
+      this.sounds.effect("door");
+      this.say("La pared cede: había una puerta.");
+    } else if (near === "plant") {
+      this.pickFlower();
     } else if (near === "dj") {
       this.sounds.nextClubSong();
       this.say(`El DJ puso «${this.sounds.clubTitle}».`);
@@ -418,6 +441,45 @@ export class FishingSession {
   dismissPrize() {
     window.clearTimeout(this.prizeTimer);
     if (this.view.prize) this.set({ prize: null });
+  }
+
+  // --- The hidden room --------------------------------------------------------
+
+  private pickFlower() {
+    if (this.secret.flowers >= POCKET) this.say("No te entran más flores.");
+    else if (this.secret.pick(this.nearPlant, Date.now())) {
+      this.sounds.effect("pick");
+      this.set({ flowers: this.secret.flowers });
+      this.say("Juntaste una flor.");
+    }
+  }
+
+  /** The flask that Wasabi offers. */
+  drink() {
+    this.openPanel(null);
+    if (!this.secret.drink(Date.now())) return this.say("«Esperá a que se te pase», dice Wasabi.");
+    this.sounds.effect("sip");
+    this.sounds.effect("trip");
+    this.say("Todo empieza a moverse…");
+  }
+
+  refuseFlask() {
+    this.openPanel(null);
+    this.say("«Tranqui. Otro día», dice Wasabi.");
+  }
+
+  /** Make-believe: it takes a picked flower and tints the view for a while. */
+  smoke() {
+    if (!this.view.isInSecret || this.view.panel || !this.secret.light(Date.now())) return;
+    this.sounds.effect("puff");
+    this.set({ flowers: this.secret.flowers, isSmoking: true });
+  }
+
+  private watchSecret() {
+    const { x, z } = this.player;
+    const isInSecret = this.place.isBehindSecretDoor(x, z) && z > -5.2;
+    const isSmoking = this.secret.smokeSeconds(Date.now()) !== null;
+    if (isInSecret !== this.view.isInSecret || isSmoking !== this.view.isSmoking) this.set({ isInSecret, isSmoking });
   }
 
   // --- El Lobo ----------------------------------------------------------------
@@ -600,6 +662,7 @@ export class FishingSession {
   update(delta: number) {
     this.phaseTime += delta;
     this.moveLobo(delta);
+    this.watchSecret();
     this.lookAround();
     const { phase } = this.view;
     this.reelClick -= delta;

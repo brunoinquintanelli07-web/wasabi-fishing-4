@@ -22,7 +22,7 @@ interface Marker {
 const VENUE_INFO: Partial<Record<Venue["kind"], [letter: string, description: string]>> = {
   fishmonger: ["P", "Vendé acá los peces de la mochila."],
   tackle: ["T", "Cañas, carnadas y señuelos."],
-  casino: ["C", "La rueda de la fortuna, detrás de las cortinas."],
+  casino: ["C", "Ruleta y tragamonedas, detrás de las cortinas."],
   dance: ["B", "Pista de baile. El DJ cambia la música."],
   radio: ["R", "Al lado de la caja de pesca, en la punta del muelle."],
 };

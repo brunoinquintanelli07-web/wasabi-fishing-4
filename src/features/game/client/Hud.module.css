@@ -450,6 +450,42 @@
   transform: translateX(-50%);
 }
 
+.pocket {
+  position: absolute;
+  top: calc(var(--edge) + 4.25rem);
+  right: var(--edge);
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+  padding: 0.5rem 1.125rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--nori);
+  background: var(--wasabi);
+  border: 0;
+  border-radius: 1.25rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pocket strong {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.25rem;
+}
+
+.pocket:disabled {
+  cursor: default;
+  background: var(--rice);
+}
+
+/* Under the equipment, which sits at the top on touch screens. */
+@media (pointer: coarse) {
+  .pocket {
+    top: calc(var(--edge) + 12rem);
+  }
+}
+
 .lock strong {
   font-family: var(--font-display);
   font-weight: 400;
