@@ -44,6 +44,7 @@ import {
   startFight,
   stepFight,
   sharkTick,
+  seedWithEarlyShark,
   SHARK_WARNING,
   TICKS_PER_SECOND,
   type FightSetup,
@@ -416,6 +417,12 @@ test("players stay on the dock and only fish from it", () => {
   assert.ok(!isFishable(6.4, 6), "under the dock");
   assert.ok(!isFishable(0, -4), "the building");
   assert.ok(!isFishable(-30, 10), "the bank");
+});
+
+test("the first shark of a game is seen soon after the hook", () => {
+  let n = 0;
+  const seed = seedWithEarlyShark(() => Math.imul(++n, 2654435761) >>> 0);
+  assert.ok(sharkTick(seed)! - SHARK_WARNING * TICKS_PER_SECOND <= 2.5 * TICKS_PER_SECOND);
 });
 
 test("a shark comes to a few fights, and the server replays it", () => {

@@ -26,6 +26,15 @@ test("they turn up once in a while, never at a bad moment", () => {
   assert.ok(events.some(({ type }) => type === "appear"));
 });
 
+test("they are quick to come, and the wait goes on while the player is busy", () => {
+  assert.ok(FIRST_WAIT[1] <= 15, "seen at the start of a game");
+  const gnomes = newGnomes();
+  run(gnomes, FIRST_WAIT[1] + 1);
+  assert.equal(gnomes.list.length, 0);
+  run(gnomes, STEP, HALL, true);
+  assert.ok(gnomes.list.length > 0, "there at the first quiet moment");
+});
+
 test("they come close and punch, and get bored if left to it", () => {
   const gnomes = newGnomes();
   assert.equal(gnomes.summon(2, HALL), 2);

@@ -244,6 +244,8 @@ export class FishingSession {
   /** When a shark last took a fish. */
   bittenAt = -Infinity;
   private isSharkSeen = false;
+  /** Whether a shark has been seen since the page was opened. */
+  private hasMetShark = false;
 
   /** When the last kick started and when a gnome last landed a punch. */
   kickedAt = 0;
@@ -553,9 +555,10 @@ export class FishingSession {
       this.isKicking = false;
       if (gnomes.kick(player, this.heading)) this.sounds.effect("bonk");
     }
-    const { phase, panel, spin, isInSecret, isDancing } = this.view;
-    // A new group waits for a quiet moment, out in the open or in the café.
-    const isQuiet = phase === "ready" && !panel && !spin && !isInSecret && !isDancing && !this.lobo.isBusy && player.z > -15;
+    const { phase, panel, spin, isInSecret, isDancing, message } = this.view;
+    // A new group waits for a quiet moment, out in the open or in the café,
+    // and does not talk over what is being told.
+    const isQuiet = phase === "ready" && !message && !panel && !spin && !isInSecret && !isDancing && !this.lobo.isBusy && player.z > -15;
     // A panel stops them too: nobody can defend themselves while reading.
     for (const { type } of gnomes.update(panel ? 0 : delta, player, isQuiet)) {
       if (type === "appear") this.sounds.effect("giggle");
@@ -654,6 +657,7 @@ export class FishingSession {
         sceneId: this.place.id,
         from: [this.player.x, this.player.z],
         to: [x, z],
+        earlyShark: !this.hasMetShark,
       });
       const ranOut = state.baitId !== this.view.game.baitId;
       this.set({ game: state });
@@ -798,6 +802,7 @@ export class FishingSession {
       }
       if (!this.isSharkSeen && this.sharkIn !== null) {
         this.isSharkSeen = true;
+        this.hasMetShark = true;
         navigator.vibrate?.([80, 60, 80, 60, 80]);
         this.sounds.effect("shark");
         this.say("¡Un tiburón! Traé el pez antes de que llegue.", true);

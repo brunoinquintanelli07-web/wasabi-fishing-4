@@ -13,7 +13,7 @@ import {
   fishValue,
   type SpeciesId,
 } from "./catalog";
-import { replayFight, sharkTick, TICKS_PER_SECOND, type FightSetup } from "./fight";
+import { replayFight, seedWithEarlyShark, sharkTick, TICKS_PER_SECOND, type FightSetup } from "./fight";
 import {
   assemble,
   equip,
@@ -185,7 +185,7 @@ type Handlers = {
 };
 
 export const handlers: Handlers = {
-  async cast(player, { sceneId, from, to }) {
+  async cast(player, { sceneId, from, to, earlyShark }) {
     const water = Object.hasOwn(WATERS, text(sceneId))
       ? WATERS[sceneId as AvailableSceneId]
       : null;
@@ -230,7 +230,8 @@ export const handlers: Handlers = {
       p_free_bait: FREE_BAIT,
       p_species: bite.species.id,
       p_weight: bite.grams,
-      p_seed: randomInt(2 ** 32),
+      // Asking for the shark can only cost the player, so the browser may ask.
+      p_seed: earlyShark === true ? seedWithEarlyShark(() => randomInt(2 ** 32)) : randomInt(2 ** 32),
       p_distance: bite.distance,
       p_delay_ms: bite.delay,
       p_window_ms: bite.window,

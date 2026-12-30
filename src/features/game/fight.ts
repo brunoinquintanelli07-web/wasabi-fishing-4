@@ -74,6 +74,18 @@ export function sharkTick(seed: number): number | undefined {
   return Math.round((4.5 + next(draw) * 5) * TICKS_PER_SECOND);
 }
 
+/**
+ * A seed for the first shark of a game: one that comes early, so that it is seen
+ * before most fish can be landed. The server draws it, and the replay needs no more.
+ */
+export function seedWithEarlyShark(draw: () => number): number {
+  for (;;) {
+    const seed = draw();
+    const tick = sharkTick(seed);
+    if (tick !== undefined && tick <= 6 * TICKS_PER_SECOND) return seed;
+  }
+}
+
 /** Pull of a fresh fish at full effort, on the scale of the strength of the gear. */
 export function fishPull(grams: number, difficulty: number): number {
   const kilos = grams / 1000;

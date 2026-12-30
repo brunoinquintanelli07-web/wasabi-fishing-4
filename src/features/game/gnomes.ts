@@ -62,7 +62,7 @@ export interface GnomeEvent {
 /** From this many, a cake is a way to calm them all. */
 export const CROWD = 4;
 /** Seconds: before the first group, and between one and the next. */
-export const FIRST_WAIT: [number, number] = [100, 200];
+export const FIRST_WAIT: [number, number] = [6, 12];
 export const WAIT: [number, number] = [240, 480];
 const SPEED = 2.25;
 const PUNCH_REACH = 0.95;
@@ -337,9 +337,10 @@ export class Gnomes {
       if (this.trail.length > 80) this.trail.shift();
     }
 
-    if (this.list.length === 0 && canCome) {
+    // The wait goes on while the player is busy: the group then comes at the first quiet moment.
+    if (this.list.length === 0) {
       this.wait -= delta;
-      if (this.wait <= 0) {
+      if (this.wait <= 0 && canCome) {
         // Mostly one or two; once in a while, a whole gang.
         this.owed = this.random() < 0.3 ? 5 + Math.floor(this.random() * 3) : 1 + Math.floor(this.random() * 2);
         this.wait = this.summon(this.owed, player) ? this.between(WAIT) : 10;

@@ -42,7 +42,8 @@ export interface FishingSpot {
 /** Requests and responses of POST /api/game/<action>. */
 export interface GameActions {
   cast: {
-    input: { sceneId: string; from: Point; to: Point };
+    /** `earlyShark`: no shark has been seen yet in this game. */
+    input: { sceneId: string; from: Point; to: Point; earlyShark: boolean };
     output: {
       castId: string;
       /** With a float: milliseconds until the bite, and to strike after it. */
