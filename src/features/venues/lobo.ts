@@ -155,10 +155,9 @@ function run(figure: Figure, metres: number) {
 const ENTRY: Partial<Record<LoboState, number>> = { crouching: 1, rising: 0.85 };
 
 function pose(figure: Figure, { state, time: since, travelled }: Lobo, time: number, beat: number) {
-  // Never with both arms open to the sides: the hoodie would stretch like a cape.
-  if (state === "dancing") dance(figure, beat, Math.floor(beat / 8) % 3, 1.2);
+  if (state === "dancing") dance(figure, beat, Math.floor(beat / 8), 1.2);
   // In front of the radio, to his own song.
-  else if (state === "playing") dance(figure, time * (124 / 60), Math.floor(time / 4) % 3, 0.9);
+  else if (state === "playing") dance(figure, time * (124 / 60), Math.floor(time / 4), 0.9);
   else if (state === "crouching") fours(figure, 0, time);
   else if (state === "howling") fours(figure, smoothstep(0, 0.7, since) * smoothstep(5.2, 4.4, since), time);
   else if (state === "running" || state === "returning") run(figure, travelled);

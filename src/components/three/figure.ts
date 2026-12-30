@@ -17,6 +17,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GeometryBatch } from "./GeometryBatch";
 import { skinLimbs, type Limb } from "./implicit";
 import { smoothstep } from "./noise";
@@ -160,17 +161,37 @@ function addWeights(geometry: BufferGeometry, limbs: BodyLimb[]) {
   geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
 }
 
-const bodies = new Map<Look["build"], BufferGeometry>();
+const bodies = new Map<string, BufferGeometry>();
 
-/** People of the same build share a body: only their clothes and colours change. */
-function createBody(build: Look["build"]) {
-  let body = bodies.get(build);
+function skinBody(limbs: BodyLimb[]) {
+  const white = new Color();
+  const skin = skinLimbs(limbs, { cell: 0.0135, blend: 0.028, color: () => white });
+  addWeights(skin, limbs);
+  return skin;
+}
+
+/**
+ * People of the same build share a body: only their clothes and colours change.
+ * Arms and trunk are one skin, unless the top is loose: its cloth would stretch
+ * between both like a cape, so there the arms are a skin of their own.
+ */
+function createBody(build: Look["build"], isLoose: boolean) {
+  const key = `${build} ${isLoose}`;
+  let body = bodies.get(key);
   if (!body) {
     const limbs = bodyLimbs(build);
-    const white = new Color();
-    body = skinLimbs(limbs, { cell: 0.0135, blend: 0.028, color: () => white });
-    addWeights(body, limbs);
-    bodies.set(build, body);
+    if (!isLoose) body = skinBody(limbs);
+    else {
+      const isArm = ({ joint }: BodyLimb) => joint.startsWith("arm") || joint.startsWith("forearm");
+      const parts = [limbs.filter((limb) => !isArm(limb)), limbs.filter(isArm)].map((part, arm) => {
+        const skin = skinBody(part);
+        const count = skin.getAttribute("position").count;
+        skin.setAttribute("arm", new Float32BufferAttribute(new Float32Array(count).fill(arm), 1));
+        return skin;
+      });
+      body = mergeGeometries(parts);
+    }
+    bodies.set(key, body);
   }
   return body;
 }
@@ -187,11 +208,15 @@ const THICKNESS = 0.007;
 function addClothes(geometry: BufferGeometry, look: Look) {
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
+  // Only bodies with separate arms know which vertex is which.
+  const arms = geometry.getAttribute("arm");
   const clothes = new Float32Array(position.count * 4);
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [Math.abs(position.getX(i)), position.getY(i), position.getZ(i)];
     // Below the elbows the arms hang far from the body: the sides of the hips are not arm.
-    const isArm = x > 0.125 + (1.4 - y) * 0.13 && (y >= 1.04 || x > 0.188) && y > 0.7 && y < 1.44;
+    const isArm = arms
+      ? arms.getX(i) === 1
+      : x > 0.125 + (1.4 - y) * 0.13 && (y >= 1.04 || x > 0.188) && y > 0.7 && y < 1.44;
     // A loose top, such as a hoodie, also covers the slope of the shoulders.
     const collar = 1.425 + (look.loose ?? 0) * 3 * smoothstep(0.03, 0.08, x);
     const neckline = collar - Math.max(0, z) * (look.build === "woman" ? 0.75 : 0.35) - Math.max(0, 0.08 - x) * 0.25;
@@ -325,7 +350,7 @@ export class Figure {
   private readonly helper = new Vector3();
 
   constructor(look: Look, material: MeshStandardMaterial) {
-    const body = createBody(look.build).clone();
+    const body = createBody(look.build, Boolean(look.loose)).clone();
     const skin = new Color(look.skin);
     const colors = body.getAttribute("color");
     for (let i = 0; i < colors.count; i++) colors.setXYZ(i, skin.r, skin.g, skin.b);

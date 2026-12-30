@@ -48,7 +48,7 @@
 - Las luces de adentro no son luces de Three.js. `LampLighting` las agrega solo a los materiales del interior, así el bosque no las calcula. Admite 16; cada una ilumina solo su habitación.
 - La única puerta separa los dos lados: `world.ts` dibuja solo el que se ve. `facesDoor` e `isIndoors` lo deciden.
 - Dentro del café, `Rooms` (`openings.ts`) dibuja solo lo que se alcanza a ver a través de cada abertura. Un objeto que se mueve necesita margen: es el último dato de `install` en `interior.ts`.
-- `Figure` crea personas con esqueleto. Las de la misma contextura comparten el cuerpo; la ropa se recorta en el shader.
+- `Figure` crea personas con esqueleto. Las de la misma contextura comparten el cuerpo; la ropa se recorta en el shader. Con ropa holgada (`loose`), los brazos son una piel aparte: unidos al torso, la tela se estira como una capa.
 - `Stage` compila los shaders en paralelo (`World.prepare`) antes de mostrar la escena.
 - `FISHING_SPOTS` marca los rincones de la laguna. El servidor multiplica ahí la probabilidad de sus especies.
 
