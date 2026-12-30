@@ -84,9 +84,6 @@ export function RadioPanel({ sounds }: { sounds: SoundSystem }) {
       </label>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <p className={styles.note}>Quedan guardadas solo en este navegador. No se suben y nadie más las escucha.</p>
-      <p className={styles.note}>
-        Si agregás el archivo «canción de el lobo», Jere pone ese. Si no, pone {LOBO_SONG.title}.
-      </p>
     </>
   );
 }

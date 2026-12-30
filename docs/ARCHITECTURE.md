@@ -58,9 +58,9 @@
 - `scripts/songs/` las compone y las graba: `render.ts` necesita Chrome, ffmpeg y `playwright-core`. Sintetizarlas en el navegador del jugador lo dejaba sin memoria.
 - `SoundSystem` arranca con la primera tecla o clic, porque los navegadores no permiten sonido antes. La radio empieza encendida. El volumen y el silencio (N) quedan guardados en el navegador.
 - Todo el sonido sale por `output.ts`: el volumen del jugador, una ganancia extra, un limitador y un recorte suave de los picos, para que suene fuerte sin saturar.
-- Una canción propia llamada «canción de el lobo» queda reservada para Jere: no aparece para elegir ni entra en la lista de la radio. Ese archivo no está en el repositorio porque es música comercial.
+- Jere pone «Árabe» (Papichamp, ECKO). Es música comercial y no está en el repositorio: vive en el bucket privado `canciones` de Supabase (`lobo.mp3`) y `api/radio/lobo` da un enlace corto solo a jugadores con sesión.
 - Los efectos de pesca, tiendas, mochila y casino se sintetizan en `effects.ts`. El aullido es `public/sonidos/aullido.mp3`.
-- Mientras Jere tiene la radio no se puede cambiar de canción; el volumen y el silencio siguen funcionando. Pone la canción reservada si el jugador la agregó; si no, la original «Aullido en el muelle».
+- Mientras Jere tiene la radio no se puede cambiar de canción; el volumen y el silencio siguen funcionando. Si el archivo no está en el bucket, pone la original «Aullido en el muelle».
 - Cada jugador puede agregar canciones de su computadora. Quedan en su navegador (IndexedDB): no se suben al servidor ni al repositorio.
 - No agregar al repositorio música de otros autores sin su autorización.
 
