@@ -36,6 +36,7 @@
 - El canvas queda algo transparente en el borde de las hojas. `Game` le pone fondo negro cuando la escena está lista, para que no asome la foto del lugar.
 - `Vegetation` deja afuera las plantas que no ven ni la cámara ni el reflejo del agua, y ordena el resto de cerca a lejos. El primer cuadro las dibuja todas, porque de él salen las sombras.
 - El orden de dibujo (`renderOrder`) pone después lo más caro: troncos, hojas, interior, agua y cielo. Así la placa de video saltea los píxeles que ya están tapados.
+- Antes de mostrar la escena, `Stage` dibuja todo una vez en un píxel (`upload`), también lo oculto. `Rig` y `Showcase` dejan un pez oculto para que su shader no se libere. Algo nuevo que se cree más tarde puede dar un tirón la primera vez.
 - `layout.ts` no importa Three.js: el servidor lo usa para comprobar desde dónde y hacia dónde se lanza.
 - Cada escenario entrega una `SceneDefinition` a `Game`, que aporta cámara, controles, caña, HUD y paneles.
 - Los elementos sin referencia fotográfica se modelan como provisionales, en componentes separados y fáciles de reemplazar.
@@ -74,6 +75,7 @@
   - Con señuelo no cuentan ni la boya ni el anzuelo.
 - `casts.tackle` guarda los números del equipo al lanzar. La pelea usa esos aunque el jugador cambie de equipo.
 - Para agregar una pieza: sumarla a `GEAR` y dibujar `public/equipo/<id>.svg`. No hace falta una migración.
+- El tiburón sale de la semilla de la pelea (`sharkTick`), así el servidor repite el mismo que vio el navegador. Si el pez no llega antes, el resultado es `eaten` y la tanza se corta. `client/shark.ts` es el modelo.
 - `bite.ts` sortea en el servidor qué pica. El navegador no conoce la especie hasta terminar la pelea.
 - `fight.ts` simula la pelea con pasos fijos y una semilla. El navegador la juega y envía solo en qué pasos recogió; el servidor la repite y decide. Por eso ahí solo se usan `+ - * /`.
 - `service.ts` valida cada acción de `POST /api/game/<acción>` y aplica el resultado con una función de Postgres, en una sola transacción.

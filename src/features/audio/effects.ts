@@ -124,6 +124,13 @@ export const EFFECTS = {
     }
   },
   /** The rod cuts the air and the line leaves. */
+  /** Low pulses that close in. */
+  shark: (out: GainNode) => notes(out, [98, 73, 104, 69, 110, 65], 0.3, 0.26, 0.22, "sawtooth"),
+  chomp: (out: GainNode) => {
+    noise(out, { from: 2600, to: 220, seconds: 0.35, volume: 0.45 });
+    tone(out, { from: 160, to: 40, seconds: 0.4, volume: 0.35, type: "square" });
+    noise(out, { at: 0.45, from: 900, to: 200, seconds: 0.6, volume: 0.3 });
+  },
   cast: (out: GainNode) => noise(out, { from: 500, to: 3200, seconds: 0.45, volume: 0.22, filter: "bandpass" }),
   splash: (out: GainNode) => {
     noise(out, { from: 2600, to: 260, seconds: 0.5, volume: 0.3 });

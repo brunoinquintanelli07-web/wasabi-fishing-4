@@ -43,6 +43,9 @@ import {
   replayFight,
   startFight,
   stepFight,
+  sharkTick,
+  SHARK_WARNING,
+  TICKS_PER_SECOND,
   type FightSetup,
 } from "../src/features/game/fight.ts";
 import {
@@ -413,4 +416,25 @@ test("players stay on the dock and only fish from it", () => {
   assert.ok(!isFishable(6.4, 6), "under the dock");
   assert.ok(!isFishable(0, -4), "the building");
   assert.ok(!isFishable(-30, 10), "the bank");
+});
+
+test("a shark comes to a few fights, and the server replays it", () => {
+  const seeds = Array.from({ length: 4000 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
+  const visited = seeds.filter((seed) => sharkTick(seed) !== undefined);
+  assert.ok(visited.length > seeds.length * 0.12 && visited.length < seeds.length * 0.2, String(visited.length));
+  for (const seed of visited) {
+    const tick = sharkTick(seed)!;
+    assert.equal(tick, sharkTick(seed));
+    // Long enough to be warned, and soon enough to reach a fight.
+    assert.ok(tick > SHARK_WARNING * TICKS_PER_SECOND && tick <= 10 * TICKS_PER_SECOND, String(tick));
+  }
+  // Reeling now and then, a big fish is still far when the shark arrives.
+  const options = { ...setup(species("surubi"), 0.5, "surubicera", visited[0]), shark: sharkTick(visited[0]) };
+  const fight = replayFight(options, []);
+  const free = replayFight({ ...options, shark: undefined }, []);
+  assert.notEqual(free?.result, "eaten");
+  if (free!.tick > options.shark!) {
+    assert.equal(fight?.result, "eaten");
+    assert.equal(fight?.tick, options.shark);
+  }
 });

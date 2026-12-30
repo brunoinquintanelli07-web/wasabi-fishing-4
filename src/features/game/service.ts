@@ -13,7 +13,7 @@ import {
   fishValue,
   type SpeciesId,
 } from "./catalog";
-import { replayFight, TICKS_PER_SECOND, type FightSetup } from "./fight";
+import { replayFight, sharkTick, TICKS_PER_SECOND, type FightSetup } from "./fight";
 import {
   assemble,
   equip,
@@ -142,6 +142,7 @@ function fightSetup(cast: CastRow): FightSetup {
     grams: cast.weight_grams,
     difficulty: findSpecies(cast.species_id)!.difficulty,
     gear: cast.tackle ?? assemble(STARTER, findBait(FREE_BAIT)!),
+    shark: sharkTick(cast.seed),
   };
 }
 
@@ -283,7 +284,8 @@ export const handlers: Handlers = {
       p_cast: castId,
       p_landed: fight.result === "landed",
       p_value: value,
-      p_line_broke: fight.result === "snapped" || fight.result === "spooled",
+      // The shark bites through the line.
+      p_line_broke: ["snapped", "spooled", "eaten"].includes(fight.result),
       p_free_bait: FREE_BAIT,
     });
     return {

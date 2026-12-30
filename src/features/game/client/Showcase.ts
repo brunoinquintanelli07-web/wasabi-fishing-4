@@ -26,7 +26,7 @@ import {
 } from "three";
 import { findBait, illustrationOf } from "../catalog";
 import { partOf, STARTER, type Slot, type Tackle } from "../gear";
-import type { StoredFish } from "../types";
+import type { StoredFish, GameState } from "../types";
 import { createFloat, createLure } from "./effects";
 import { createFish, fishLength } from "./fishModel";
 import { createRigging } from "./rigging";
@@ -179,6 +179,14 @@ export class Showcase {
     aspect: { value: 1 },
   };
   private picture: { sharp: FramebufferTexture; soft: WebGLRenderTarget } | null = null;
+  /** Copies the picture into the small one. Kept, so its shader is compiled once. */
+  private readonly copy = new ShaderMaterial({
+    uniforms: { map: { value: null as Texture | null } },
+    vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: "varying vec2 at; uniform sampler2D map; void main() { gl_FragColor = texture2D(map, at); }",
+    toneMapped: false,
+  });
+  private readonly quad = new Mesh(new PlaneGeometry(2, 2), this.copy);
 
   private tackle: Tackle | null = null;
   private baitId = "";
@@ -283,8 +291,21 @@ export class Showcase {
   }
 
   /** Compiles its shaders ahead, so the backpack opens without a pause. */
-  prepare(renderer: WebGLRenderer) {
-    return renderer.compileAsync(this.scene, this.camera);
+  async prepare(renderer: WebGLRenderer, { tackle, baitId }: Pick<GameState, "tackle" | "baitId">) {
+    // With the equipment of the player, not the first one.
+    this.assemble(tackle, baitId);
+    // A hidden fish that keeps their shader alive between openings.
+    const fish = await createFish(illustrationOf("mojarra"), this.time);
+    fish.visible = false;
+    this.scene.add(fish);
+    await renderer.compileAsync(this.scene, this.camera);
+    // The copy of the picture draws to a texture, which is another shader.
+    const target = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.quad.frustumCulled = false;
+    renderer.setRenderTarget(target);
+    renderer.render(this.quad, this.camera);
+    renderer.setRenderTarget(null);
+    target.dispose();
   }
 
   /** Draws the world one last time and keeps the picture for the background. */
@@ -299,20 +320,10 @@ export class Showcase {
       generateMipmaps: true,
       minFilter: LinearMipmapLinearFilter,
     });
-    const quad = new Mesh(
-      new PlaneGeometry(2, 2),
-      new ShaderMaterial({
-        uniforms: { map: { value: sharp } },
-        vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-        fragmentShader: "varying vec2 at; uniform sampler2D map; void main() { gl_FragColor = texture2D(map, at); }",
-        toneMapped: false,
-      }),
-    );
-    quad.frustumCulled = false;
+    this.copy.uniforms.map.value = sharp;
     renderer.setRenderTarget(soft);
-    renderer.render(quad, this.camera);
+    renderer.render(this.quad, this.camera);
     renderer.setRenderTarget(null);
-    discard(quad);
     this.picture = { sharp, soft };
     this.uniforms.sharp.value = sharp;
     this.uniforms.soft.value = soft.texture;

@@ -16,6 +16,7 @@ import { BAITS, findBait, findSpecies, type SpeciesId } from "../catalog";
 import {
   isTooStrong,
   kilosHeld,
+  SHARK_WARNING,
   startFight,
   stepFight,
   TICKS_PER_SECOND,
@@ -140,6 +141,7 @@ const ENDINGS: Record<Exclude<FightResult, "landed">, string> = {
   snapped: "Se cortó la tanza. Soltá cuando la tensión llegue al rojo.",
   shaken: "Se desenganchó. No dejes la línea floja tanto tiempo.",
   spooled: "Se llevó toda la línea. Hace falta un reel con más metros.",
+  eaten: "¡El tiburón se comió tu pez y cortó la tanza!",
 };
 
 /** Minutes and seconds. */
@@ -239,6 +241,10 @@ export class FishingSession {
   private nearPlant = 0;
 
   readonly gnomes: Gnomes;
+  /** When a shark last took a fish. */
+  bittenAt = -Infinity;
+  private isSharkSeen = false;
+
   /** When the last kick started and when a gnome last landed a punch. */
   kickedAt = 0;
   hurtAt = 0;
@@ -307,6 +313,14 @@ export class FishingSession {
   /** Something swims behind the lure and is about to attack. */
   get isChased() {
     return this.reeling && this.attackAfter !== null && this.reeled > this.attackAfter - CHASE;
+  }
+
+  /** Seconds until the shark strikes, once it can be seen coming. */
+  get sharkIn(): number | null {
+    const { fight } = this;
+    if (!fight || fight.result || fight.setup.shark === undefined) return null;
+    const left = (fight.setup.shark - fight.tick) / TICKS_PER_SECOND;
+    return left <= SHARK_WARNING ? left : null;
   }
 
   get isLineOut() {
@@ -680,6 +694,7 @@ export class FishingSession {
         return;
       }
       this.fight = startFight(fight);
+      this.isSharkSeen = false;
       this.toggles = [];
       this.lag = 0;
       // A lure is attacked while reeling, and the player may still be at it.
@@ -706,12 +721,12 @@ export class FishingSession {
       // Safe to repeat: a cast stores one fish at most.
       const { result, fish, state } = await insist(() => act("finish", input));
       const tooStrong = this.fight && isTooStrong(this.fight.setup) ? this.fight.setup.grams : 0;
-      const lostLure = this.isLure && (result === "snapped" || result === "spooled");
+      const lostLure = this.isLure && (result === "snapped" || result === "spooled" || result === "eaten");
       this.fight = null;
       this.casts++;
       this.set({ game: state, phase: fish ? "caught" : "ready", caught: fish });
       if (!fish && result !== "landed") {
-        this.sounds.effect(result === "snapped" ? "snap" : "lost");
+        this.sounds.effect(result === "snapped" || result === "eaten" ? "snap" : "lost");
         const ending = result === "snapped" && tooStrong ? this.explainBreak(tooStrong) : ENDINGS[result];
         this.say(lostLure ? `${ending} Perdiste el señuelo.` : ending, true);
       }
@@ -780,6 +795,16 @@ export class FishingSession {
         const wasReeling = this.toggles.length % 2 === 1;
         if (this.reeling !== wasReeling) this.toggles.push(this.fight.tick);
         stepFight(this.fight, this.reeling);
+      }
+      if (!this.isSharkSeen && this.sharkIn !== null) {
+        this.isSharkSeen = true;
+        navigator.vibrate?.([80, 60, 80, 60, 80]);
+        this.sounds.effect("shark");
+        this.say("¡Un tiburón! Traé el pez antes de que llegue.", true);
+      }
+      if (this.fight.result === "eaten") {
+        this.bittenAt = performance.now();
+        this.sounds.effect("chomp");
       }
       if (this.fight.result) void this.finish();
     }

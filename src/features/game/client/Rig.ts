@@ -7,6 +7,7 @@ import { createAimMark, createFloat, createLure, FishingLine, Spray } from "./ef
 import { createFish, fishLength } from "./fishModel";
 import { createRigging } from "./rigging";
 import { createRod } from "./rod";
+import { createShark } from "./shark";
 import type { FishingSession, Phase } from "./session";
 
 /** Seen only by the player's camera: the water does not reflect loose arms. */
@@ -15,6 +16,8 @@ const FLIGHT_START = 0.16;
 const FLIGHT_END = 1;
 /** How closely a hooked fish follows the fight. */
 const FOLLOW = 7;
+/** Seconds that the shark is in the air after taking a fish. */
+const LEAP = 1.3;
 
 const { damp, degToRad, clamp, lerp } = MathUtils;
 
@@ -56,6 +59,9 @@ export class Rig {
   private readonly lure = new Group();
   private readonly spray = new Spray();
   private readonly mark = createAimMark();
+  private readonly shark = createShark();
+  /** Where it took the fish, and the way it jumps. */
+  private readonly bite = { at: -Infinity, x: 0, z: 0, heading: 0 };
   private readonly pose = { ...POSES.ready };
   private readonly time = { value: 0 };
   private fish: { id: number; mesh: Mesh | null; length: number } | null = null;
@@ -90,8 +96,20 @@ export class Rig {
     root.add(this.arms.right, this.arms.left);
     root.rotation.order = "YXZ";
     this.hands.add(root);
-    this.water.add(this.line, this.float, this.lure, this.spray, this.mark);
+    this.water.add(this.line, this.float, this.lure, this.spray, this.mark, this.shark);
+    this.shark.visible = false;
     for (const group of [this.hands, this.water]) this.assignLayer(group);
+  }
+
+  /**
+   * A fish that is never shown nor removed. It keeps the shader of fish alive:
+   * without one, it would be compiled again on every catch.
+   */
+  async prepare() {
+    const fish = await createFish(illustrationOf("mojarra"), this.time);
+    fish.visible = false;
+    this.assignLayer(fish);
+    this.water.add(fish);
   }
 
   private assignLayer(object: Object3D) {
@@ -132,6 +150,7 @@ export class Rig {
         : phase === "casting" ? length * 0.05
         : phase === "retrieving" && !session.reeling ? length * 0.03 : 0;
     this.line.stretch(this.tip, this.end, sag);
+    this.showShark();
 
     this.mark.visible = phase === "charging";
     if (this.mark.visible) {
@@ -312,7 +331,7 @@ export class Rig {
       }
     } else if (phase === "fighting" && session.fight) {
       this.followFish(delta, entered);
-    } else if (phase === "finishing") {
+    } else if (phase === "finishing" && session.bittenAt !== this.bite.at) {
       this.helper.set(0, -0.5, -1.4).applyQuaternion(camera.quaternion).add(camera.position);
       end.lerp(this.helper.setY(0.1), 1 - Math.exp(-delta * 3));
     }
@@ -383,6 +402,50 @@ export class Rig {
       this.nextSplash = time + (fight.running ? 0.24 : 0.7);
       if (fight.running && Math.random() < 0.3) this.disturb(end.x, end.z, 0.9);
       else this.splash(end.x, end.z, fight.running ? 0.8 : 0.35);
+    }
+  }
+
+  /** The fin that circles closer and closer, and the leap when it takes the fish. */
+  private showShark() {
+    const { session, shark, bite, end } = this;
+    const time = this.time.value;
+    if (session.bittenAt !== bite.at) {
+      bite.at = session.bittenAt;
+      bite.x = end.x;
+      bite.z = end.z;
+      // Across the view, to be seen from the side.
+      bite.heading = Math.atan2(end.x - session.player.x, end.z - session.player.z) + Math.PI / 2;
+      this.disturb(end.x, end.z, 1);
+      this.nextSplash = 0;
+    }
+    const since = (performance.now() - bite.at) / 1000;
+    const left = session.sharkIn;
+    const isLeaping = since < LEAP;
+    // The line is cut.
+    this.line.visible = !isLeaping;
+    if (isLeaping) this.float.visible = this.lure.visible = false;
+    shark.visible = isLeaping || left !== null;
+
+    if (isLeaping) {
+      const t = since / LEAP;
+      const along = (t - 0.5) * 3.6;
+      shark.position.set(bite.x + Math.sin(bite.heading) * along, -1.4 + Math.sin(t * Math.PI) * 3, bite.z + Math.cos(bite.heading) * along);
+      // Nose up on the way out, down on the way in.
+      shark.rotation.set(-Math.cos(t * Math.PI) * 1.1, bite.heading, Math.sin(t * Math.PI * 2) * 0.25);
+      if (time > this.nextSplash && (t < 0.2 || t > 0.75)) {
+        this.nextSplash = time + 0.12;
+        this.disturb(shark.position.x, shark.position.z, 1);
+      }
+    } else if (left !== null) {
+      const radius = 0.9 + Math.max(0, left) * 1.3;
+      const angle = time * 1.9;
+      // Only the fin and the back of the tail break the surface.
+      shark.position.set(end.x + Math.sin(angle) * radius, -0.55, end.z + Math.cos(angle) * radius);
+      shark.rotation.set(0, angle + Math.PI / 2, Math.sin(time * 7) * 0.08);
+      if (time > this.nextSplash) {
+        this.nextSplash = time + 0.2;
+        this.splash(shark.position.x, shark.position.z, 0.6);
+      }
     }
   }
 

@@ -2,7 +2,7 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { MathUtils, PerspectiveCamera, type Camera, type Group, type Scene, type Texture, type WebGLRenderer } from "three";
+import { MathUtils, PerspectiveCamera, type Camera, type Group, type Object3D, type Scene, type Texture, type WebGLRenderer } from "three";
 import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
@@ -66,6 +66,28 @@ const GRAVITY = 12;
 function dress(scene: Scene, camera: Camera, definition: SceneDefinition) {
   scene.environmentIntensity = definition.environmentIntensity;
   camera.layers.enable(PLAYER_LAYER);
+}
+
+/**
+ * Draws everything once, hidden things too, in a single pixel. Meshes and
+ * textures are then on the graphics card and nothing stutters when first seen.
+ */
+function upload(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+  const hidden: Object3D[] = [];
+  const culled: Object3D[] = [];
+  scene.traverse((object) => {
+    // Showing a light would change every shader.
+    if (!object.visible && !("isLight" in object)) hidden.push(object);
+    if (object.frustumCulled) culled.push(object);
+  });
+  for (const object of hidden) object.visible = true;
+  for (const object of culled) object.frustumCulled = false;
+  renderer.setScissorTest(true);
+  renderer.setScissor(0, 0, 1, 1);
+  renderer.render(scene, camera);
+  renderer.setScissorTest(false);
+  for (const object of hidden) object.visible = false;
+  for (const object of culled) object.frustumCulled = true;
 }
 
 /** Narrow screens open the view vertically. */
@@ -209,13 +231,23 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
     const start = () => {
       if (!isCurrent) return;
       onReady();
-      showcase.prepare(renderer).catch(console.error);
     };
-    world.prepare(scene, camera).catch(console.error).finally(start);
+    rig.prepare()
+      .then(() => world.prepare(scene, camera))
+      .then(async () => {
+        if (!isCurrent) return;
+        // The first whole frame draws the shadows, with nothing that is hidden.
+        renderer.render(scene, camera);
+        upload(renderer, scene, camera);
+        await showcase.prepare(renderer, session.getView().game);
+        upload(renderer, showcase.scene, showcase.camera);
+      })
+      .catch(console.error)
+      .finally(start);
     return () => {
       isCurrent = false;
     };
-  }, [world, scene, camera, renderer, showcase, onReady]);
+  }, [world, rig, session, scene, camera, renderer, showcase, onReady]);
   useEffect(() => {
     if (controls.current) walker.faceSpawn(controls.current);
   }, [controls, walker]);

@@ -100,6 +100,11 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] A los grupos grandes se los puede calmar con una torta de la mochila
 - [x] Animaciones y sonidos graciosos
 
+### Etapa 8: fluidez, más peces y tiburón
+
+- [x] Precargar mallas, texturas y shaders para que no haya tirones, sin cambiar la imagen
+- [x] A veces un tiburón persigue al pez enganchado; si llega, se lo come y corta la tanza
+
 ## Después
 
 - [ ] Probar en teléfonos reales

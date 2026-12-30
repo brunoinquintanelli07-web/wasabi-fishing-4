@@ -28,9 +28,11 @@ export interface FightSetup {
   grams: number;
   difficulty: Species["difficulty"];
   gear: FightGear;
+  /** Tick in which a shark takes the fish, if one comes to this fight. */
+  shark?: number;
 }
 
-export type FightResult = "landed" | "snapped" | "shaken" | "spooled";
+export type FightResult = "landed" | "snapped" | "shaken" | "spooled" | "eaten";
 
 export interface Fight {
   readonly setup: FightSetup;
@@ -51,12 +53,25 @@ export interface Fight {
   random: number;
 }
 
-function next(fight: Fight): number {
+function next(fight: Pick<Fight, "random">): number {
   fight.random = (fight.random + 0x6d2b79f5) >>> 0;
   let t = fight.random;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/** About one fight in six has a shark around. Many fish are landed before it arrives. */
+const SHARK_CHANCE = 0.16;
+/** Seconds that the shark is seen coming before it strikes. */
+export const SHARK_WARNING = 3.5;
+
+/** Decided by the seed, so the server replays the same shark as the browser. */
+export function sharkTick(seed: number): number | undefined {
+  // Its own draws: those of the fish stay as they are.
+  const draw = { random: (seed ^ 0x5a4b17e5) >>> 0 };
+  if (next(draw) >= SHARK_CHANCE) return undefined;
+  return Math.round((4.5 + next(draw) * 5) * TICKS_PER_SECOND);
 }
 
 /** Pull of a fresh fish at full effort, on the scale of the strength of the gear. */
@@ -158,6 +173,7 @@ export function stepFight(fight: Fight, reeling: boolean): void {
 
   fight.tick++;
   if (fight.distance <= LANDING_DISTANCE) fight.result = "landed";
+  else if (fight.setup.shark !== undefined && fight.tick >= fight.setup.shark) fight.result = "eaten";
   else if (fight.strain >= 1) fight.result = "snapped";
   else if (fight.slack >= 1) fight.result = "shaken";
   else if (fight.distance > gear.capacity) fight.result = "spooled";
