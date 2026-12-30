@@ -7,7 +7,11 @@ import {
 } from "three";
 import { fbm, noise, smoothstep } from "@/components/three/noise";
 import { bake } from "@/components/three/textures";
-import { groundHeight, insideBuilding, shoreDistance } from "./layout";
+import { CELLAR, groundHeight, insideBuilding, shoreDistance } from "./layout";
+
+/** The ground sinks where the pastry shop and its stairs are, so as not to cross them. */
+const isDugOut = (x: number, z: number) =>
+  x > CELLAR.room.left - 1 && x < CELLAR.room.right + 1 && z > CELLAR.room.back - 1 && z < CELLAR.stairs.top;
 
 const SIZE = 150;
 const SEGMENTS = 190;
@@ -29,7 +33,7 @@ export function createTerrain(): Mesh {
     const x = position.getX(i);
     const z = position.getZ(i);
     const shore = shoreDistance(x, z);
-    position.setY(i, insideBuilding(x, z, -0.6) ? -1.5 : groundHeight(x, z));
+    position.setY(i, isDugOut(x, z) ? CELLAR.floor - 1.5 : insideBuilding(x, z, -0.6) ? -1.5 : groundHeight(x, z));
     color.copy(mud).lerp(grass, smoothstep(0.1, 1.6, shore));
     color.lerp(
       litter,

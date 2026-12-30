@@ -25,6 +25,7 @@ const VENUE_INFO: Partial<Record<Venue["kind"], [letter: string, description: st
   casino: ["C", "Ruleta y tragamonedas, detrás de las cortinas."],
   dance: ["B", "Pista de baile. El DJ cambia la música."],
   radio: ["R", "Al lado de la caja de pesca, en la punta del muelle."],
+  pastry: ["G", "Bajando la escalera, entre las dos tiendas. Tortas."],
 };
 
 interface MapPanelProps {
@@ -38,9 +39,9 @@ export function MapPanel({ session, chart }: MapPanelProps) {
   const { venues, spots } = session.place;
   const markers: Marker[] = [
     ...spots.map((spot, i) => ({ ...spot, letter: String(i + 1) })),
-    ...venues.flatMap(({ kind, x, z }) => {
+    ...venues.flatMap(({ kind, x, z, chart: mark }) => {
       const info = VENUE_INFO[kind];
-      return info ? [{ id: kind, name: VENUE_NAMES[kind], letter: info[0], description: info[1], x, z }] : [];
+      return info ? [{ id: kind, name: VENUE_NAMES[kind], letter: info[0], description: info[1], x: mark?.x ?? x, z: mark?.z ?? z }] : [];
     }),
   ];
   const [chosenId, setChosenId] = useState(markers[0].id);

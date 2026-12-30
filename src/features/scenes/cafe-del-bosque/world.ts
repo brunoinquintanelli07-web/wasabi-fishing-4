@@ -4,6 +4,7 @@ import {
   Group,
   HemisphereLight,
   Matrix4,
+  MeshStandardMaterial,
   PMREMGenerator,
   Scene,
   type WebGLRenderer,
@@ -13,10 +14,11 @@ import { createSky } from "@/components/three/sky";
 import type { World } from "@/features/game/client/Stage";
 import { createRadio } from "@/features/venues/radio";
 import type { Music } from "@/features/venues/club";
+import { createGnomes, type Dress } from "@/features/venues/gnomes";
 import { createBuilding } from "./building";
 import { createDock } from "./dock";
 import { createInterior } from "./interior";
-import { DOCK, facesDoor, floorHeight, isIndoors, RADIO } from "./layout";
+import { CELLAR, DOCK, facesDoor, floorHeight, INTERIOR, isIndoors, RADIO } from "./layout";
 import { createMaterials } from "./materials";
 import { createFishingSpots } from "./spots";
 import { SKYLIGHT, SUN, SUNLIGHT } from "./sun";
@@ -55,6 +57,8 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
     resolution: 1024,
   });
   water.position.set(4, 0, 12);
+  // The pastry shop is below the surface.
+  water.keepDry(CELLAR.room.left - 0.2, CELLAR.room.back - 0.2, CELLAR.room.right + 0.2, CELLAR.stairs.top);
   // Each pixel of these two costs more than most, so they go after what covers them.
   water.renderOrder = 3;
   const sky = createSky(SUN);
@@ -82,7 +86,18 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
   radio.root.rotation.y = -Math.PI / 2 - 0.35;
   outdoors.add(radio.root);
   const interior = createInterior(renderer, materials, music);
-  root.add(outdoors, interior.root, interior.lobo.root);
+  const gnomes = createGnomes();
+  root.add(outdoors, interior.root, interior.lobo.root, gnomes.root);
+  // Under the sky, gnomes wear plain materials; indoors, those of the lamps.
+  const skins = new Map<string, MeshStandardMaterial>();
+  const outside: Dress = (color) => {
+    const key = color.getHexString();
+    let material = skins.get(key);
+    if (!material) skins.set(key, (material = new MeshStandardMaterial({ color, roughness: 0.75, envMap: environment })));
+    return material;
+  };
+  const dressAt = ({ x, y, z }: { x: number; y: number; z: number }) =>
+    y < 0 && isIndoors(x, z) ? interior.pastry.dress : isIndoors(x, z) ? interior.dress : outside;
   water.unreflected.push(interior.root);
   const frustum = new Frustum();
   const projection = new Matrix4();
@@ -107,7 +122,7 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
         await new Promise((resolve) => setTimeout(resolve, 30));
       }
     },
-    update(seconds, delta, camera, lobo, secret, offering) {
+    update(seconds, delta, camera, lobo, secret, offering, crowd) {
       time.value = seconds;
       water.update(seconds);
       // Only the door joins both sides, so the hidden one is not drawn.
@@ -116,16 +131,19 @@ export function createWorld(renderer: WebGLRenderer, music: Music): World {
       );
       const { x, z } = camera.position;
       const isInside = isIndoors(x, z);
-      const isDoorSeen = facesDoor(x, z) && interior.isDoorSeen(frustum);
+      // Down in the pastry shop there is nothing of the outside to see.
+      const isBelow = camera.position.y < INTERIOR.floor + 0.1;
+      const isDoorSeen = !isBelow && facesDoor(x, z) && interior.isDoorSeen(frustum);
       // The first frame has them all, because it draws the shadows.
       if (!renderer.shadowMap.needsUpdate) vegetation.update(camera, frustum, isInside);
-      outdoors.visible = !isInside || isDoorSeen;
+      outdoors.visible = !isBelow && (!isInside || isDoorSeen);
       interior.root.visible = isInside || isDoorSeen;
       if (interior.root.visible) interior.update(seconds, delta, frustum, camera.position, isInside, secret, offering);
       // Jere crosses both sides.
       const isLoboIn = isIndoors(lobo.x, lobo.z);
       interior.lobo.root.visible = isLoboIn ? interior.root.visible : outdoors.visible;
       interior.lobo.update(seconds, lobo, floorHeight(lobo.x, lobo.z), isLoboIn, music.beat);
+      gnomes.update(crowd, seconds, delta, dressAt, (sx, sz, strength) => water.splash(sx, sz, strength));
     },
     setRadio: radio.setOn,
     spin: interior.spin,

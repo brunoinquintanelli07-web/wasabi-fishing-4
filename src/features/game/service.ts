@@ -5,6 +5,7 @@ import { isFishable, isOnDock, spotAt } from "@/features/scenes/cafe-del-bosque/
 import type { AvailableSceneId } from "@/features/scenes/registry";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { retrieveLength, rollAttack, rollBite, strikeWindow } from "./bite";
+import { findCake } from "./cakes";
 import { GAMES, isChoice, MAX_PRIZE, OUTCOMES, pays, POINTS_BET, STAKES, type Game } from "./casino";
 import {
   findBait,
@@ -66,6 +67,24 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
   throw new Error(`${name}: ${error.message}`);
 }
 
+/**
+ * Takes one unit away. It only writes if nobody changed the count in between,
+ * so that two requests cannot spend the same one.
+ */
+async function takeOne(playerId: string, itemId: string) {
+  const items = () => getAdminClient().from("player_baits");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await items().select("quantity").eq("player_id", playerId).eq("bait_id", itemId).maybeSingle();
+    if (error) throw new Error(`Could not read the backpack: ${error.message}`);
+    if (!data?.quantity) throw new GameError("No te queda ninguna.");
+    const taken = await items().update({ quantity: data.quantity - 1 })
+      .eq("player_id", playerId).eq("bait_id", itemId).eq("quantity", data.quantity).select("quantity");
+    if (taken.error) throw new Error(`Could not take it: ${taken.error.message}`);
+    if (taken.data.length) return;
+  }
+  throw new GameError("Probá de nuevo.");
+}
+
 export async function getGameState(playerId: string): Promise<GameState> {
   const db = getAdminClient();
   const [profile, gear, baits, fish] = await Promise.all([
@@ -91,7 +110,10 @@ export async function getGameState(playerId: string): Promise<GameState> {
     gear: gear.data!.map((row) => row.item_id),
     baitId: bait_id,
     baits: Object.fromEntries(
-      baits.data!.map((row) => [row.bait_id, row.quantity]),
+      baits.data!.filter((row) => !findCake(row.bait_id)).map((row) => [row.bait_id, row.quantity]),
+    ),
+    cakes: Object.fromEntries(
+      baits.data!.filter((row) => findCake(row.bait_id)).map((row) => [row.bait_id, row.quantity]),
     ),
     fish: fish.data!.map((row) => ({
       id: row.id,
@@ -324,6 +346,8 @@ export const handlers: Handlers = {
   },
 
   async "equip-bait"(player, { baitId }) {
+    // The database only checks that it is theirs, and a cake is not a bait.
+    if (!findBait(text(baitId))) throw new GameError(REJECTIONS.not_owned);
     await call("equip_bait", {
       p_player: player.id,
       p_bait: text(baitId),
@@ -331,6 +355,20 @@ export const handlers: Handlers = {
     });
     return { state: await getGameState(player.id) };
   },
+  async "buy-cake"(player, { cakeId }) {
+    const cake = findCake(text(cakeId));
+    if (!cake) throw new GameError("Esa torta no se vende.");
+    await call("buy_bait", { p_player: player.id, p_bait: cake.id, p_quantity: 1, p_cost: cake.price });
+    return { state: await getGameState(player.id) };
+  },
+
+  async "give-cake"(player, { cakeId }) {
+    const cake = findCake(text(cakeId));
+    if (!cake) throw new GameError("Esa torta no existe.");
+    await takeOne(player.id, cake.id);
+    return { state: await getGameState(player.id) };
+  },
+
   async bet(player, { betId, game, choice, kind, points, catchId }) {
     const isPoints = kind === "points";
     const isValid = isPoints

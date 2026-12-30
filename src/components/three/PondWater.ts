@@ -24,6 +24,8 @@ const SHADER = {
     // x, z, start time and strength of each splash.
     rings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, -99, 0)) },
     sunColor: { value: new Color("#ffe2b0") },
+    // Left, back, right and front of where there is no water. None by default.
+    dry: { value: new Vector4(1, 1, 0, 0) },
   } as Record<string, IUniform>,
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -41,6 +43,7 @@ const SHADER = {
     uniform sampler2D tDiffuse;
     uniform vec3 color, sun, sunColor;
     uniform vec4 rings[RINGS];
+    uniform vec4 dry;
     uniform float time;
     varying vec4 vProjected;
     varying vec3 vWorld;
@@ -65,6 +68,7 @@ const SHADER = {
     }
 
     void main() {
+      if (vWorld.x > dry.x && vWorld.x < dry.z && vWorld.z > dry.y && vWorld.z < dry.w) discard;
       vec3 toEye = cameraPosition - vWorld;
       float distance = length(toEye);
       vec3 view = toEye / distance;
@@ -167,6 +171,11 @@ export class PondWater extends Reflector {
   private get uniforms() {
     return (this.material as unknown as { uniforms: Record<string, IUniform> })
       .uniforms;
+  }
+
+  /** A stairwell that goes below the surface. */
+  keepDry(left: number, back: number, right: number, front: number) {
+    (this.uniforms.dry.value as Vector4).set(left, back, right, front);
   }
 
   update(time: number) {

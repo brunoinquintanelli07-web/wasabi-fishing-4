@@ -65,6 +65,39 @@ const notes = (output: GainNode, hertz: number[], step: number, seconds: number,
   hertz.forEach((from, i) => tone(output, { at: i * step, from, seconds, volume, type }));
 
 export const EFFECTS = {
+  /** A squeaky little laugh. */
+  giggle: (out: GainNode) => {
+    for (const [i, from] of [880, 1100, 990, 1250, 1050].entries()) tone(out, { at: i * 0.09, from, to: from * 1.25, seconds: 0.08, volume: 0.13, type: "square" });
+  },
+  /** Their fist, soft as a cushion. */
+  punch: (out: GainNode) => {
+    tone(out, { from: 240, to: 90, seconds: 0.12, volume: 0.3, type: "sine" });
+    tone(out, { at: 0.08, from: 700, to: 950, seconds: 0.09, volume: 0.1, type: "square" });
+  },
+  kick: (out: GainNode) => noise(out, { from: 350, to: 2200, seconds: 0.2, volume: 0.2, filter: "bandpass" }),
+  bonk: (out: GainNode) => {
+    tone(out, { from: 520, to: 140, seconds: 0.14, volume: 0.35 });
+    noise(out, { from: 1800, to: 500, seconds: 0.07, volume: 0.2 });
+  },
+  /** A spring, and a voice that goes away. */
+  boing: (out: GainNode) => {
+    tone(out, { from: 160, to: 640, seconds: 0.16, volume: 0.22, type: "sine" });
+    tone(out, { at: 0.16, from: 640, to: 320, seconds: 0.14, volume: 0.18, type: "sine" });
+    tone(out, { at: 0.3, from: 320, to: 520, seconds: 0.12, volume: 0.13, type: "sine" });
+    tone(out, { at: 0.12, from: 1500, to: 500, seconds: 0.7, volume: 0.07, type: "sawtooth" });
+  },
+  thud: (out: GainNode) => tone(out, { from: 130, to: 55, seconds: 0.13, volume: 0.28, type: "sine" }),
+  /** A shy "oh, well". */
+  sorry: (out: GainNode) => notes(out, [660, 550, 740], 0.14, 0.14, 0.1, "triangle"),
+  poof: (out: GainNode) => {
+    noise(out, { from: 3000, to: 500, seconds: 0.3, volume: 0.14 });
+    tone(out, { from: 500, to: 1500, seconds: 0.18, volume: 0.08, type: "sine" });
+  },
+  /** Happy mouths full. */
+  munch: (out: GainNode) => {
+    for (let i = 0; i < 9; i++) noise(out, { at: 0.2 + i * 0.27, from: 900 + (i % 3) * 300, to: 400, seconds: 0.09, volume: 0.2, filter: "bandpass" });
+    notes(out, [784, 988, 1175], 0.12, 0.3, 0.1, "sine");
+  },
   /** A latch and old hinges. */
   door: (out: GainNode) => {
     tone(out, { from: 900, to: 300, seconds: 0.07, volume: 0.25, type: "square" });

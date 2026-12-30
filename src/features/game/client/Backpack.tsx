@@ -3,11 +3,12 @@ import { formatCoins, formatWeight } from "@/features/scoreboard/format";
 import { findSpecies, illustrationOf } from "../catalog";
 import type { StoredFish } from "../types";
 import { Bench } from "./Bench";
+import { CakeBag } from "./Cakes";
 import styles from "./Bench.module.css";
 import { Tabs, type ItemsProps } from "./items";
 import { Catchable, labelsOf, Rack, Stats, Tile, useRack } from "./Rack";
 
-type Pocket = "gear" | "fish";
+type Pocket = "gear" | "fish" | "cakes";
 
 /** What the player carries: the equipment, to change it, and the fish, to look at them. */
 export function Backpack({ view, session }: ItemsProps) {
@@ -16,25 +17,32 @@ export function Backpack({ view, session }: ItemsProps) {
   const [pickedId, setPickedId] = useState<number | null>(null);
   const rack = useRack(view);
   const isFish = pocket === "fish";
+  const isGear = pocket === "gear";
+  const cakes = Object.values(view.game.cakes).reduce((sum, count) => sum + count, 0);
   const picked = fish.find(({ id }) => id === pickedId) ?? fish[0];
   const total = fish.reduce((sum, { value }) => sum + value, 0);
-  const tabs = { gear: "Equipo", fish: fish.length > 0 ? `Peces (${fish.length})` : "Peces" };
+  const tabs = {
+    gear: "Equipo",
+    fish: fish.length > 0 ? `Peces (${fish.length})` : "Peces",
+    cakes: cakes > 0 ? `Tortas (${cakes})` : "Tortas",
+  };
   return (
     <Bench
       title="Mochila"
       view={view}
       session={session}
       tabs={<Tabs tabs={tabs} tab={pocket} onTab={setPocket} />}
-      exhibit={{ ...rack, focus: isFish ? null : rack.focus, fish: isFish ? (picked ?? null) : null }}
-      labels={isFish ? [] : labelsOf(rack, view)}
+      exhibit={{ ...rack, focus: isGear ? rack.focus : null, fish: isFish ? (picked ?? null) : null }}
+      labels={isGear ? labelsOf(rack, view) : []}
       onPiece={rack.look}
       strip={
-        !isFish ? <Catchable rack={rack} />
-        : fish.length > 0 ? <p>Todo junto vale <b>{formatCoins(total)}</b>. Se vende en la pescadería del café.</p>
+        isGear ? <Catchable rack={rack} />
+        : isFish && fish.length > 0 ? <p>Todo junto vale <b>{formatCoins(total)}</b>. Se vende en la pescadería del café.</p>
         : null
       }
     >
-      {!isFish ? <Rack view={view} session={session} rack={rack} />
+      {isGear ? <Rack view={view} session={session} rack={rack} />
+        : !isFish ? <CakeBag cakes={view.game.cakes} />
         : picked ? <Creel fish={fish} picked={picked} onPick={setPickedId} />
         : <p className={styles.empty}>Todavía no hay peces. Lo que saques aparece acá.</p>}
     </Bench>

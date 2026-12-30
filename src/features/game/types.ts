@@ -1,4 +1,5 @@
 import type { Game, StakeKind } from "./casino.ts";
+import type { CakeId } from "./cakes.ts";
 import type { BaitId, SpeciesId } from "./catalog.ts";
 import type { FightResult, FightSetup } from "./fight.ts";
 import type { Slot, Tackle } from "./gear.ts";
@@ -20,6 +21,7 @@ export interface GameState {
   gear: string[];
   baitId: BaitId;
   baits: Partial<Record<BaitId, number>>;
+  cakes: Partial<Record<CakeId, number>>;
   /** Caught and neither sold nor lost, newest first. */
   fish: StoredFish[];
 }
@@ -86,6 +88,9 @@ export interface GameActions {
     output: BetResult & { state: GameState };
   };
   "equip-bait": { input: { baitId: string }; output: { state: GameState } };
+  "buy-cake": { input: { cakeId: string }; output: { state: GameState } };
+  /** Takes one cake out of the backpack. */
+  "give-cake": { input: { cakeId: string }; output: { state: GameState } };
 }
 
 export interface BetResult {

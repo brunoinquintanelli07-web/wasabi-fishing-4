@@ -1,5 +1,7 @@
 import { Vector3 } from "three";
 import { retrieveLength } from "../bite";
+import { findCake, spareCake } from "../cakes";
+import { CROWD, Gnomes, type Ground } from "../gnomes";
 import {
   colorOf,
   symbolsOf,
@@ -44,7 +46,7 @@ export type Phase =
 
 /** Panels opened from anywhere with a key, and those of an establishment. */
 export type FreePanel = "ranking" | "backpack" | "map";
-export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "slots" | "radio" | "wasabi" | null;
+export type Panel = FreePanel | "fishmonger" | "tackle" | "casino" | "slots" | "radio" | "wasabi" | "pastry" | null;
 
 /** What a player bets, and on which game. */
 export type Stake = { game: Game; choice?: string } & (
@@ -79,6 +81,8 @@ export interface View {
   isInSecret: boolean;
   flowers: number;
   isSmoking: boolean;
+  /** Green gnomes that are after the player. */
+  gnomes: number;
   message: { text: string; bad: boolean } | null;
   caught: StoredFish | null;
   /** A bet in progress. The section is known when the server answers. */
@@ -90,11 +94,10 @@ export interface View {
 }
 
 /** The part of a scene that the game needs to know. */
-export interface Place {
+export interface Place extends Ground {
   id: string;
   isOnDock: (x: number, z: number) => boolean;
   isFishable: (x: number, z: number) => boolean;
-  isIndoors: (x: number, z: number) => boolean;
   venues: Venue[];
   spots: FishingSpot[];
   spotAt: (x: number, z: number) => FishingSpot | undefined;
@@ -114,6 +117,9 @@ const PRIZE_MS = 5500;
 const REEL_CLICK = 0.11;
 /** How close the player can get to Jere, in metres. */
 const LOBO_ROOM = 0.5;
+/** Milliseconds between kicks, and from the start of one to its hit. */
+const KICK_EVERY = 550;
+const KICK_HIT = 140;
 /** What sounds when a phase begins. */
 const PHASE_SOUNDS: Partial<Record<Phase, Effect>> = {
   casting: "cast", bite: "bite", fighting: "strike", caught: "caught",
@@ -232,13 +238,19 @@ export class FishingSession {
   readonly secret = new Secret();
   private nearPlant = 0;
 
+  readonly gnomes: Gnomes;
+  /** When the last kick started and when a gnome last landed a punch. */
+  kickedAt = 0;
+  hurtAt = 0;
+
   constructor(place: Place, game: GameState, sounds: SoundSystem) {
     this.place = place;
     this.sounds = sounds;
     this.lobo = new Lobo(place.lobo.path, place.lobo.radio);
+    this.gnomes = new Gnomes(place);
     this.view = {
       phase: "ready", game, panel: null, near: null, isIndoors: false, isDancing: false,
-      isInSecret: false, flowers: 0, isSmoking: false, message: null, caught: null,
+      isInSecret: false, flowers: 0, isSmoking: false, gnomes: 0, message: null, caught: null,
       spin: null, prize: null, busy: false, signedOut: false,
     };
   }
@@ -482,6 +494,74 @@ export class FishingSession {
     if (isInSecret !== this.view.isInSecret || isSmoking !== this.view.isSmoking) this.set({ isInSecret, isSmoking });
   }
 
+  // --- Green gnomes ---------------------------------------------------------
+
+  /** The G key: a kick if they are around, and else what is done in the hidden room. */
+  kick() {
+    const { panel, spin } = this.view;
+    if (panel || spin) return;
+    if (!this.gnomes.chasing) return this.smoke();
+    const now = performance.now();
+    if (now - this.kickedAt < KICK_EVERY) return;
+    this.kickedAt = now;
+    this.isKicking = true;
+    this.stopDancing();
+    this.sounds.effect("kick");
+  }
+  private isKicking = false;
+
+  /** A cake of the backpack calms a whole gang. */
+  async giveCake() {
+    if (this.view.busy || this.view.panel || this.gnomes.chasing < CROWD) return;
+    const cake = spareCake(this.view.game.cakes);
+    if (!cake) return this.say("No tenés ninguna torta. Se compran en GORDA GAMARRA.", true);
+    await this.change(async () => {
+      const given = await act("give-cake", { cakeId: cake.id });
+      this.gnomes.feed();
+      this.sounds.effect("munch");
+      this.say(`Les diste: ${cake.name}. Se sientan a comer y se olvidan de vos.`);
+      return given;
+    });
+  }
+
+  buyCake(cakeId: string) {
+    const cake = findCake(cakeId)!;
+    return this.change(async () => {
+      const bought = await act("buy-cake", { cakeId });
+      this.sounds.effect("coins");
+      return bought;
+    }, `Compraste: ${cake.name}. Está en la mochila.`);
+  }
+
+  private moveGnomes(delta: number) {
+    const { gnomes, player } = this;
+    if (this.isKicking && performance.now() - this.kickedAt >= KICK_HIT) {
+      this.isKicking = false;
+      if (gnomes.kick(player, this.heading)) this.sounds.effect("bonk");
+    }
+    const { phase, panel, spin, isInSecret, isDancing } = this.view;
+    // A new group waits for a quiet moment, out in the open or in the café.
+    const isQuiet = phase === "ready" && !panel && !spin && !isInSecret && !isDancing && !this.lobo.isBusy && player.z > -15;
+    // A panel stops them too: nobody can defend themselves while reading.
+    for (const { type } of gnomes.update(panel ? 0 : delta, player, isQuiet)) {
+      if (type === "appear") this.sounds.effect("giggle");
+      else if (type === "launch") this.sounds.effect("boing");
+      else if (type === "land") this.sounds.effect("thud");
+      else if (type === "splash") this.sounds.effect("splash");
+      else if (type === "calm") this.sounds.effect("sorry");
+      else if (type === "leave") this.sounds.effect("poof");
+      else {
+        this.hurtAt = performance.now();
+        this.sounds.effect("punch");
+      }
+    }
+    const chasing = gnomes.chasing;
+    if (chasing !== this.view.gnomes) {
+      if (chasing > this.view.gnomes) this.say("¡Enanos verdes! Tirales una patada con G o con el botón Patada.", true);
+      this.set({ gnomes: chasing });
+    }
+  }
+
   // --- Jere ----------------------------------------------------------------
 
   private moveLobo(delta: number) {
@@ -663,6 +743,7 @@ export class FishingSession {
     this.phaseTime += delta;
     this.moveLobo(delta);
     this.watchSecret();
+    this.moveGnomes(delta);
     this.lookAround();
     const { phase } = this.view;
     this.reelClick -= delta;

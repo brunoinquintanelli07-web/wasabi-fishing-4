@@ -30,7 +30,13 @@ export type Joint =
 export interface Look {
   skin: string;
   hair: string;
-  hairstyle: "long" | "bob" | "ponytail" | "short";
+  hairstyle: "long" | "bob" | "ponytail" | "short" | "waves";
+  /** Lighter colour towards the ends of the hair. */
+  tips?: string;
+  /** Painted lips. */
+  lips?: string;
+  /** Shows the teeth. */
+  smiles?: boolean;
   top: string;
   /** Sleeves to the wrist, pushed up the forearm or to the elbow. */
   sleeves: "long" | "pushed" | "short";
@@ -43,6 +49,8 @@ export interface Look {
   hat?: string;
   beard?: boolean;
   build: "woman" | "man";
+  /** How round: 0 is the usual body, 1 is very plump. */
+  plump?: number;
 }
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -83,7 +91,7 @@ const TORSO: Record<Look["build"], [number, number, number][]> = {
 };
 const TORSO_STEP = 0.03;
 
-function bodyLimbs(build: Look["build"]): BodyLimb[] {
+function bodyLimbs(build: Look["build"], plump: number): BodyLimb[] {
   const man = build === "man";
   const limb = (joint: Joint, from: Vector3, to: Vector3, startRadius: number, endRadius: number) =>
     ({ joint, from, to, startRadius, endRadius });
@@ -95,22 +103,31 @@ function bodyLimbs(build: Look["build"]): BodyLimb[] {
     for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
       const [y, width, depth] = low.map((from, axis) => from + ((high[axis] - from) * k) / steps);
       const joint = y < 0.99 ? "pelvis" : y < 1.14 ? "waist" : "chest";
-      torso.push(limb(joint, v(-width, y, -0.008), v(width, y, -0.008), depth, depth));
+      // Roundest at the belly and the hips, less towards the shoulders.
+      const round = plump * (0.09 - 0.062 * smoothstep(1.05, 1.38, y));
+      const forward = -0.008 + round * 0.35;
+      torso.push(limb(joint, v(-width - round * 0.7, y, forward), v(width + round * 0.7, y, forward), depth + round, depth + round));
     }
   }
   const limbs: BodyLimb[] = [
     ...torso,
-    limb("head", v(0, 1.42, -0.012), v(0, 1.52, 0), man ? 0.056 : 0.044, man ? 0.053 : 0.042),
+    limb("head", v(0, 1.42, -0.012), v(0, 1.52, 0), (man ? 0.056 : 0.044) * (1 + plump * 0.25), (man ? 0.053 : 0.042) * (1 + plump * 0.2)),
     // Skull, jaw and nose
     limb("head", v(0, 1.618, -0.022), v(0, 1.625, 0.004), 0.089, 0.084),
     limb("head", v(0, 1.56, 0.022), v(0, 1.535, 0.042), 0.058, man ? 0.036 : 0.029),
     limb("head", v(0, 1.602, 0.082), v(0, 1.579, man ? 0.097 : 0.092), 0.006, man ? 0.0115 : 0.0085),
   ];
   if (!man) {
-    for (const x of [-0.05, 0.05]) limbs.push(limb("chest", v(x, 1.262, 0.03), v(x, 1.258, 0.04), 0.058, 0.056));
+    const [apart, out, size] = [0.05 + plump * 0.02, plump * 0.065, plump * 0.02];
+    for (const x of [-apart, apart]) limbs.push(limb("chest", v(x, 1.262 - plump * 0.015, 0.03 + out), v(x, 1.258 - plump * 0.015, 0.04 + out), 0.058 + size, 0.056 + size));
+  }
+  if (plump) {
+    // A round face, with full cheeks and a soft chin.
+    for (const x of [-0.047, 0.047]) limbs.push(limb("head", v(x, 1.572, 0.02), v(x * 0.9, 1.556, 0.032), 0.043 * plump, 0.038 * plump));
+    limbs.push(limb("head", v(-0.022, 1.524, 0.022), v(0.022, 1.524, 0.022), 0.04 * plump, 0.04 * plump));
   }
   for (const [side, s] of [["Left", 1], ["Right", -1]] as const) {
-    const thick = man ? 1.22 : 1;
+    const thick = (man ? 1.22 : 1) * (1 + plump * 0.45);
     const at = (joint: "arm" | "forearm" | "thigh" | "calf" | "foot") => JOINTS[`${joint}${side}`].at;
     const wrist = v(s * 0.262, 0.885, 0.012);
     limbs.push(
@@ -119,11 +136,19 @@ function bodyLimbs(build: Look["build"]): BodyLimb[] {
       limb(`forearm${side}`, wrist, v(s * 0.274, 0.815, 0.02), 0.024 * thick, 0.026 * thick),
       limb(`forearm${side}`, v(s * 0.274, 0.815, 0.02), v(s * 0.274, 0.75, 0.034), 0.022 * thick, 0.012 * thick),
       limb(`forearm${side}`, v(s * 0.262, 0.85, 0.03), v(s * 0.252, 0.8, 0.052), 0.012 * thick, 0.009 * thick),
-      limb(`thigh${side}`, at("thigh").clone().add(v(0, -0.03, 0)), at("calf"), 0.086, 0.054),
-      limb(`calf${side}`, at("calf"), v(s * 0.088, 0.33, -0.012), 0.053, 0.054),
-      limb(`calf${side}`, v(s * 0.088, 0.33, -0.012), at("foot"), 0.053, 0.036),
-      limb(`foot${side}`, v(s * 0.088, 0.05, -0.025), v(s * 0.096, 0.036, 0.125), 0.042, 0.033),
     );
+    // Heavier legs stand further apart, so that they do not melt together.
+    const x = s * (0.088 + plump * 0.035);
+    const wide = (radius: number, more: number) => radius * (1 + plump * more);
+    const knee = v(x, ANKLE + CALF, 0);
+    limbs.push(
+      limb(`thigh${side}`, v(x * 0.92, at("thigh").y - 0.03, 0), knee, wide(0.086, 0.5), wide(0.054, 0.85)),
+      limb(`calf${side}`, knee, v(x, 0.33, -0.012), wide(0.053, 0.85), wide(0.054, 0.75)),
+      limb(`calf${side}`, v(x, 0.33, -0.012), v(x, ANKLE + 0.02, 0), wide(0.053, 0.7), wide(0.036, 0.9)),
+      limb(`foot${side}`, v(x, 0.05, -0.025), v(x + s * 0.008, 0.036, 0.125), wide(0.042, 0.35), wide(0.033, 0.4)),
+    );
+    // Full hips, behind.
+    if (plump) limbs.push(limb("pelvis", v(s * 0.075, 0.9, -0.07), v(s * 0.06, 0.95, -0.075), 0.11 * plump, 0.095 * plump));
   }
   return limbs;
 }
@@ -175,11 +200,11 @@ function skinBody(limbs: BodyLimb[]) {
  * Arms and trunk are one skin, unless the top is loose: its cloth would stretch
  * between both like a cape, so there the arms are a skin of their own.
  */
-function createBody(build: Look["build"], isLoose: boolean) {
-  const key = `${build} ${isLoose}`;
+function createBody(build: Look["build"], isLoose: boolean, plump = 0) {
+  const key = `${build} ${isLoose} ${plump}`;
   let body = bodies.get(key);
   if (!body) {
-    const limbs = bodyLimbs(build);
+    const limbs = bodyLimbs(build, plump);
     if (!isLoose) body = skinBody(limbs);
     else {
       const isArm = ({ joint }: BodyLimb) => joint.startsWith("arm") || joint.startsWith("forearm");
@@ -218,8 +243,10 @@ function addClothes(geometry: BufferGeometry, look: Look) {
       ? arms.getX(i) === 1
       : x > 0.125 + (1.4 - y) * 0.13 && (y >= 1.04 || x > 0.188) && y > 0.7 && y < 1.44;
     // A loose top, such as a hoodie, also covers the slope of the shoulders.
-    const collar = 1.425 + (look.loose ?? 0) * 3 * smoothstep(0.03, 0.08, x);
-    const neckline = collar - Math.max(0, z) * (look.build === "woman" ? 0.75 : 0.35) - Math.max(0, 0.08 - x) * 0.25;
+    // Round shoulders rise higher, and the shirt with them.
+    const collar = 1.425 + (look.loose ?? 0) * 3 * smoothstep(0.03, 0.08, x) + (look.plump ?? 0) * 0.048;
+    const dip = look.build === "woman" && !look.plump ? 0.75 : 0.3;
+    const neckline = collar - Math.max(0, z) * dip - Math.max(0, 0.08 - x) * 0.25;
     const trousers = isArm ? -1 : 1 - y;
     const top = isArm ? y - HEM[look.sleeves] : Math.min(y - 0.945, neckline - y);
     const width = 0.1 + 0.085 * smoothstep(1.16, 1.02, y);
@@ -269,7 +296,29 @@ function createHair(look: Look): BufferGeometry {
   const strand = (from: Vector3, to: Vector3, startRadius: number, endRadius: number): Limb =>
     ({ from, to, startRadius, endRadius });
   const limbs: Limb[] = [strand(v(0, 1.645, -0.045), v(0, 1.66, -0.012), 0.092, 0.085)];
-  if (look.hairstyle !== "short") {
+  /** A lock that follows a line of points, thinner at its end. */
+  const lock = (points: [number, number, number][], start: number, end: number) => {
+    for (let i = 1; i < points.length; i++) {
+      const radius = (k: number) => start + ((end - start) * k) / (points.length - 1);
+      limbs.push(strand(v(...points[i - 1]), v(...points[i]), radius(i - 1), radius(i)));
+    }
+  };
+  if (look.hairstyle === "waves") {
+    // A parted fringe that reaches the brows
+    for (const x of [-0.062, -0.045, -0.027, -0.011, 0.012, 0.028, 0.046, 0.063]) {
+      lock([[x * 0.35, 1.714, 0.026], [x * 0.85, 1.684, 0.074], [x * 1.18, 1.646, 0.082]], 0.021, 0.008);
+    }
+    for (const s of [-1, 1]) {
+      // Over the shoulders and down the front
+      lock([[s * 0.045, 1.705, 0.02], [s * 0.092, 1.635, 0.028], [s * 0.102, 1.54, 0.012], [s * 0.09, 1.47, 0.055], [s * 0.128, 1.42, 0.1], [s * 0.108, 1.34, 0.165], [s * 0.122, 1.27, 0.195]], 0.044, 0.02);
+      lock([[s * 0.075, 1.65, 0.0], [s * 0.118, 1.57, 0.0], [s * 0.098, 1.5, 0.04], [s * 0.142, 1.43, 0.065], [s * 0.128, 1.35, 0.135], [s * 0.15, 1.29, 0.16]], 0.036, 0.014);
+      lock([[s * 0.08, 1.6, -0.03], [s * 0.115, 1.5, -0.045], [s * 0.1, 1.42, -0.05], [s * 0.145, 1.33, -0.02]], 0.035, 0.014);
+    }
+    // And all down the back
+    for (const x of [-0.078, -0.027, 0.027, 0.078]) {
+      lock([[x, 1.63, -0.065], [x * 1.25 + 0.016, 1.52, -0.09], [x * 1.15 - 0.014, 1.42, -0.105], [x * 1.45 + 0.014, 1.32, -0.14], [x * 1.35, 1.2, -0.15]], 0.045, 0.022);
+    }
+  } else if (look.hairstyle !== "short") {
     for (const s of [-1, 1]) limbs.push(strand(v(s * 0.03, 1.7, 0.03), v(s * 0.084, 1.61, 0.02), 0.03, 0.02));
   }
   if (look.hairstyle === "long") {
@@ -285,12 +334,13 @@ function createHair(look: Look): BufferGeometry {
     limbs.push(strand(v(0, 1.69, -0.1), v(0, 1.67, -0.155), 0.028, 0.034));
     limbs.push(strand(v(0, 1.67, -0.155), v(0, 1.42, -0.16), 0.036, 0.012));
   }
+  const tips = new Color(look.tips ?? look.hair);
   return skinLimbs(limbs, {
     cell: 0.011,
-    blend: 0.022,
+    blend: look.hairstyle === "waves" ? 0.024 : 0.022,
     color: (point, normal) => {
-      const lock = 0.78 + 0.3 * Math.abs(Math.sin(point.x * 130 + point.y * 9)) + normal.y * 0.12;
-      return hair.clone().multiplyScalar(lock);
+      const shine = 0.78 + 0.3 * Math.abs(Math.sin(point.x * 130 + point.y * 9)) + normal.y * 0.12;
+      return hair.clone().lerp(tips, smoothstep(1.6, 1.3, point.y)).multiplyScalar(shine);
     },
   });
 }
@@ -308,9 +358,14 @@ function createFace(look: Look): BufferGeometry {
   }
   // Lips, with the corners a little up
   const lips = new Color(look.skin).lerp(new Color("#a02c35"), look.build === "woman" ? 0.65 : 0.25);
-  for (const [y, radius] of [[1.5555, 0.0032], [1.5505, 0.0038]]) {
-    face.tube([-0.021, -0.011, 0, 0.011, 0.021].map((x) => v(x, y + x * x * 9, 0.0785 - x * x * 26)), radius, radius, 6, lips);
+  if (look.lips) lips.set(look.lips);
+  // A wide smile parts them to show the teeth.
+  const open = look.smiles ? 0.0032 : 0;
+  const out = look.plump ? 0.004 : 0;
+  for (const [y, radius] of [[1.5555 + open, 0.0032], [1.5505 - open, 0.0038]]) {
+    face.tube([-0.023, -0.012, 0, 0.012, 0.023].map((x) => v(x, y + x * x * (look.smiles ? 16 : 9), 0.0785 + out - x * x * 22)), radius, radius, 6, lips);
   }
+  if (look.smiles) face.tube([-0.017, -0.009, 0, 0.009, 0.017].map((x) => v(x, 1.553 + x * x * 16, 0.0772 + out - x * x * 22)), 0.0036, 0.0036, 6, "#f6f1e8");
   if (look.hat) {
     face.add(
       new LatheGeometry([[0.108, -0.004], [0.115, 0], [0.112, 0.035], [0.097, 0.07], [0.06, 0.095], [0, 0.102]].map(([x, y]) => new Vector2(x, y)), 28),
@@ -345,12 +400,15 @@ export interface Pose {
 /** A person with joints. Its origin is on the floor and it looks towards +z. */
 export class Figure {
   readonly root = new Group();
+  /** The skin of the body at rest, to fit things onto it. */
+  readonly body: BufferGeometry;
   private readonly bones = {} as Record<Joint, Bone>;
   private readonly turn = new Quaternion();
   private readonly helper = new Vector3();
 
   constructor(look: Look, material: MeshStandardMaterial) {
-    const body = createBody(look.build, Boolean(look.loose)).clone();
+    // A round body would melt into its arms, as a loose top would.
+    const body = createBody(look.build, Boolean(look.loose) || Boolean(look.plump), look.plump).clone();
     const skin = new Color(look.skin);
     const colors = body.getAttribute("color");
     for (let i = 0; i < colors.count; i++) colors.setXYZ(i, skin.r, skin.g, skin.b);
@@ -369,6 +427,7 @@ export class Figure {
       const { x, y, z } = JOINTS[name].at;
       return new Matrix4().makeTranslation(-x, -y, -z);
     });
+    this.body = body;
     const mesh = new SkinnedMesh(body, createClothMaterial(material, look));
     mesh.add(this.bones.pelvis);
     mesh.bind(new Skeleton(NAMES.map((name) => this.bones[name]), inverses), new Matrix4());

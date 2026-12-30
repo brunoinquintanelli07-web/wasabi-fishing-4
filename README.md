@@ -45,9 +45,11 @@ Cada push a `main` despliega en producción. La integración oficial de Supabase
 | Mochila: equipo y peces | E | Mochila |
 | Elegir qué parte del equipo cambiar, con la mochila abierta | 1 a 7 | Tocar la parte |
 | Mapa | M | Mapa |
-| Usar una tienda, el casino, la radio o la pista, y hablarle a Jere | F | Botón que aparece al acercarse |
+| Usar una tienda, el casino, la radio, la pista o la pastelería, y hablarle a Jere | F | Botón que aparece al acercarse |
 | Canciones, junto a la radio | R | Canciones |
 | Silenciar | N | Parlante |
+| Patear a los enanos verdes, cuando aparecen | G | Botón «Patada» |
+| Calmar a cuatro o más con una torta de la mochila | T | Botón «Darles una torta» |
 | En la sala escondida, fumar una flor (ficción del juego) | G | Botón «Flores» |
 | Ranking e historial | P | Ranking |
 

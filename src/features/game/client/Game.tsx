@@ -7,6 +7,7 @@ import { SoundSystem } from "@/features/audio/SoundSystem";
 import { ScoreboardPanel } from "@/features/scoreboard/ScoreboardPanel";
 import type { GameState } from "../types";
 import { Backpack } from "./Backpack";
+import { PastryCounter } from "./Cakes";
 import { Celebration } from "./Celebration";
 import { Controls } from "./controls";
 import styles from "./Game.module.css";
@@ -109,6 +110,11 @@ export function Game({ definition, initial }: GameProps & { definition: SceneDef
       {view.panel === "slots" && (
         <Panel label="Tragamonedas" onClose={close} size="wide">
           <Slots view={view} memory={session.betMemory} onBet={bet} />
+        </Panel>
+      )}
+      {view.panel === "pastry" && (
+        <Panel label="Pastelería GORDA GAMARRA" onClose={close} size="wide">
+          <PastryCounter view={view} session={session} />
         </Panel>
       )}
       {view.panel === "wasabi" && (

@@ -7,7 +7,7 @@
 /** "lobo" moves around: the game places it. */
 export type VenueKind =
   | "fishmonger" | "tackle" | "casino" | "slots" | "dance" | "dj" | "radio" | "lobo"
-  | "secretDoor" | "wasabi" | "plant";
+  | "secretDoor" | "wasabi" | "plant" | "pastry";
 
 export interface Rect {
   left: number;
@@ -27,6 +27,8 @@ export interface Venue {
   radius: number;
   /** What to watch while it works. The height is over the floor. */
   look?: { x: number; y: number; z: number };
+  /** Where the map marks it, when it is on another floor. */
+  chart?: { x: number; z: number };
 }
 
 export interface VenuePlan {
@@ -50,6 +52,7 @@ export const VENUE_NAMES: Record<VenueKind, string> = {
   secretDoor: "Pared",
   wasabi: "Wasabi",
   plant: "Planta",
+  pastry: "Pastelería GORDA GAMARRA",
 };
 
 /** Counter along z = 0 and the seller behind it. */
@@ -96,6 +99,16 @@ export const CLUB = {
     // Behind Jere, who dances in the middle of the floor.
     { kind: "dance", x: 0, z: 1.3, radius: 1.3 },
   ],
+} satisfies VenuePlan;
+
+/** Counter along z = 0, the seller behind it and tables for the customers. */
+export const PASTRY = {
+  blocks: [{ left: -2.6, right: 2.6, back: -2.4, front: 0 }],
+  people: [
+    { x: -3.9, z: 2.6, radius: 0.55 },
+    { x: 3.9, z: 2.6, radius: 0.55 },
+  ],
+  uses: [{ kind: "pastry", x: 0, z: 0.75, radius: 1.7 }],
 } satisfies VenuePlan;
 
 export interface PlacedVenue {

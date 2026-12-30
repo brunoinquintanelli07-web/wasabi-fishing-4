@@ -123,6 +123,19 @@
 - `prefers-reduced-motion` quita el movimiento y deja los colores.
 - Todo es ficción del juego: no hay ni debe haber instrucciones de consumo real.
 
+## Pastelería
+
+- GORDA GAMARRA está en un sótano bajo el café. Medidas y escalera en `CELLAR` (`layout.ts`); `floorHeight` baja al jugador, `terrain.ts` cava el terreno y `keepDry` saca el agua de la laguna de ese rectángulo.
+- `pastry.ts` construye el local con su propio `LampLighting`. `venues/vendor.ts` es la vendedora, sobre `Figure`.
+- `game/cakes.ts` es la carta. No hizo falta migrar: las tortas se guardan en `player_baits` y se compran con `buy_bait`. Se consumen con una actualización condicional, así dos pedidos a la vez no gastan la misma.
+
+## Enanos verdes
+
+- `game/gnomes.ts` decide cuándo aparecen, cómo persiguen y cómo vuelan (muñeco de partículas con Verlet), sin Three.js. La prueban las pruebas de Node.
+- `venues/gnomes.ts` es el modelo y `client/KickLeg.ts` la pierna en primera persona.
+- El primer grupo llega a los dos o tres minutos de juego y los siguientes cada cuatro a ocho. Los tiempos son `FIRST_WAIT` y `WAIT`.
+- Son de cada navegador, como Jere: no se guardan ni los ven los demás.
+
 ## Ranking y capturas
 
 - `src/features/scoreboard/` contiene las consultas y las listas. Las páginas `/ranking` y `/historial` y el panel del juego usan las mismas.
@@ -141,7 +154,7 @@
 
 ## Datos
 
-- `profiles` guarda usuario, monedas, puntos y el equipo en uso. `player_gear` y `player_baits` guardan lo que tiene cada uno. Las piezas gratis son de todos y no tienen fila.
+- `profiles` guarda usuario, monedas, puntos y el equipo en uso. `player_gear` y `player_baits` guardan lo que tiene cada uno (las tortas también van en `player_baits`). Las piezas gratis son de todos y no tienen fila.
 - `player_rods` es de la primera versión. Sus datos se copiaron a `player_gear` y ya no se usa.
 - `bets` guarda cada apuesta con su resultado.
 - `catches` guarda una fila por captura. El inventario son las filas sin `sold_at` ni `lost_at`.

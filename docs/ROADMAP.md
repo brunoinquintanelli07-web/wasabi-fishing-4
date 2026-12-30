@@ -84,6 +84,22 @@ Estado al 29 de diciembre de 2026. Solo se desarrolla Café del Bosque hasta que
 - [x] Animación ficticia de fumar con efectos visuales temporales, sin instrucciones de consumo real
 - [x] Validar animaciones, colisiones, interacciones y rendimiento antes de publicar
 
+### Etapa 6: pastelería GORDA GAMARRA
+
+- [x] Sótano transitable en Café del Bosque, con escalera
+- [x] Pastelería de luz cálida: mostrador, vitrinas, muchas tortas y el cartel «GORDA GAMARRA»
+- [x] La vendedora, modelada a partir de su foto
+- [x] Comprar distintas tortas con F, pagando Wasabi Coins
+- [x] Tortas guardadas en el inventario
+
+### Etapa 7: enanos verdes
+
+- [x] Apariciones ocasionales: persiguen al jugador e intentan pegarle
+- [x] Patada con G, visible en primera persona
+- [x] Salen volando con física de muñeco, sin violencia gráfica, y se calman
+- [x] A los grupos grandes se los puede calmar con una torta de la mochila
+- [x] Animaciones y sonidos graciosos
+
 ## Después
 
 - [ ] Probar en teléfonos reales

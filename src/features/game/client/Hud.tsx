@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import { CoinIcon, SoundIcon, StarIcon } from "@/components/icons";
 import { FishIllustration } from "@/features/scoreboard/FishIllustration";
 import { formatWeight } from "@/features/scoreboard/format";
+import { spareCake } from "../cakes";
 import { findBait, findSpecies, illustrationOf, pictureOf } from "../catalog";
+import { CROWD } from "../gnomes";
 import { partOf } from "../gear";
 import styles from "./Hud.module.css";
 import { formatClock, type FishingSession, type Panel, type Phase, type View } from "./session";
@@ -90,6 +92,8 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
 
       <RadioLock sounds={session.sounds} />
 
+      {view.gnomes > 0 && !panel && <GnomeAlert view={view} session={session} />}
+
       {view.isInSecret && !panel && (
         <button type="button" className={styles.pocket} aria-keyshortcuts="G" disabled={!view.flowers || view.isSmoking} onClick={() => session.smoke()}>
           Flores: <strong>{view.flowers}</strong>
@@ -129,6 +133,7 @@ export function Hud({ view, session, surface, onToggle, onUse }: HudProps) {
           <span>WASD para caminar, el mouse para mirar y el clic para pescar</span>
           <span>F para usar lo que tengas cerca. Con E abrís la mochila y cambiás tu equipo</span>
           <span>Shift para correr y la barra espaciadora para saltar</span>
+          <span>Si aparecen enanos verdes, G para tirar patadas</span>
           <span>Sin mouse: flechas para mirar y Enter para pescar</span>
         </p>
       )}
@@ -153,6 +158,7 @@ const ACTIONS: Record<Exclude<VenueKind, "radio" | "dance">, string> = {
   wasabi: "Hablar con Wasabi",
   plant: "Recoger una flor",
   dj: "Pedir otro tema",
+  pastry: "Ver las tortas",
 };
 
 function MuteButton({ sounds }: { sounds: FishingSession["sounds"] }) {
@@ -161,6 +167,28 @@ function MuteButton({ sounds }: { sounds: FishingSession["sounds"] }) {
     <button type="button" className={styles.button} aria-keyshortcuts="N" aria-pressed={isMuted} aria-label="Silenciar" onClick={() => sounds.toggleMute()}>
       <SoundIcon isMuted={isMuted} /> <kbd>N</kbd>
     </button>
+  );
+}
+
+/** Green gnomes are after the player: what can be done about it. */
+function GnomeAlert({ view, session }: { view: View; session: FishingSession }) {
+  const cake = spareCake(view.game.cakes);
+  const isCrowd = view.gnomes >= CROWD;
+  return (
+    <div className={styles.alert} role="alert">
+      <p>
+        <strong>{view.gnomes === 1 ? "¡Un enano verde!" : `¡${view.gnomes} enanos verdes!`}</strong>
+        {isCrowd && !cake && " Con una torta de GORDA GAMARRA se calmarían."}
+      </p>
+      <button type="button" className={styles.button} aria-keyshortcuts="G" onClick={() => session.kick()}>
+        <kbd>G</kbd> Patada
+      </button>
+      {isCrowd && cake && (
+        <button type="button" className={styles.button} aria-keyshortcuts="T" disabled={view.busy} onClick={() => session.giveCake()}>
+          <kbd>T</kbd> Darles una torta
+        </button>
+      )}
+    </div>
   );
 }
 

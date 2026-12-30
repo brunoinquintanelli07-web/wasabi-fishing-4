@@ -7,6 +7,8 @@ import type { SoundSystem } from "@/features/audio/SoundSystem";
 import type { Rect } from "@/features/venues/plans";
 import type { Controls } from "./controls";
 import type { Game } from "../casino";
+import type { Gnomes } from "../gnomes";
+import { KickLeg } from "./KickLeg";
 import type { Lobo } from "../lobo";
 import { SMOKE_SECONDS, type Secret } from "../secret";
 import { Haze } from "./Haze";
@@ -19,7 +21,7 @@ export interface World {
   root: Group;
   environment: Texture;
   /** `offering` is true while Wasabi holds the flask out. */
-  update: (time: number, delta: number, camera: Camera, lobo: Lobo, secret: Secret, offering: boolean) => void;
+  update: (time: number, delta: number, camera: Camera, lobo: Lobo, secret: Secret, offering: boolean, gnomes: Gnomes) => void;
   /** Compiles every shader without blocking the page. */
   prepare: (scene: Scene, camera: Camera) => Promise<unknown>;
   splash: (x: number, z: number, strength: number) => void;
@@ -159,10 +161,12 @@ class Walker {
     // Dizziness: the head rolls and the eyes wander.
     const trip = isStill ? 0 : session.secret.tripLevel(Date.now());
     this.dizzy += delta;
+    // A gnome's punch shakes the head for a moment.
+    const hurt = isStill ? 0 : Math.max(0, 1 - (performance.now() - session.hurtAt) / 320);
     camera.rotation.set(
-      controls.pitch + Math.sin(this.dizzy * 1.3) * 0.07 * trip,
+      controls.pitch + Math.sin(this.dizzy * 1.3) * 0.07 * trip - hurt * 0.05,
       controls.yaw + Math.sin(this.dizzy * 0.9) * 0.09 * trip,
-      -sway * 0.35 + Math.sin(this.dizzy * 1.9) * 0.13 * trip,
+      -sway * 0.35 + Math.sin(this.dizzy * 1.9) * 0.13 * trip + Math.sin(this.dizzy * 40) * 0.05 * hurt,
       "YXZ",
     );
     session.player.set(position.x, this.height, position.z);
@@ -194,6 +198,7 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
   const showcase = useMemo(() => new Showcase(world.environment), [world]);
   const [haze] = useState(() => new Haze());
   const [smoke] = useState(() => new SmokeProp());
+  const [leg] = useState(() => new KickLeg());
 
   useEffect(() => () => haze.dispose(), [haze]);
 
@@ -245,8 +250,9 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
     rig.update(delta, camera, isStill ? 0 : speed);
     session.sounds.update(clock.elapsedTime, session.player, session.heading);
     smoke.update(camera, session.secret.smokeSeconds(Date.now()));
+    leg.update(camera, session.kickedAt);
     if (!session.exhibit) {
-      world.update(clock.elapsedTime, delta, camera, session.lobo, session.secret, session.getView().panel === "wasabi");
+      world.update(clock.elapsedTime, delta, camera, session.lobo, session.secret, session.getView().panel === "wasabi", session.gnomes);
     }
   });
 
@@ -273,6 +279,7 @@ export function Stage({ definition, session, controls, onReady }: StageProps) {
       <primitive object={rig.hands} />
       <primitive object={rig.water} />
       <primitive object={smoke.root} />
+      <primitive object={leg.root} />
     </>
   );
 }

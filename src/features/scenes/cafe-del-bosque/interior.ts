@@ -24,13 +24,14 @@ import { createFish } from "@/features/game/client/fishModel";
 import { createCasino } from "@/features/venues/casino";
 import { createClub, type Music } from "@/features/venues/club";
 import { createFishmonger } from "@/features/venues/fishmonger";
-import { createKitMaterials, createNeon, installVenue, picture, Pieces, type VenueModel } from "@/features/venues/kit";
+import { createKitMaterials, createNeon, createSign, installVenue, picture, Pieces, type VenueModel } from "@/features/venues/kit";
 import type { Rect } from "@/features/venues/plans";
 import { createTackleShop } from "@/features/venues/tackleShop";
 import { createLobo, type LoboModel } from "@/features/venues/lobo";
 import type { Game } from "@/features/game/casino";
-import { BLOCKS, ceilingHeight, FURNITURE, INTERIOR, isBehindSecretDoor, VENUE_PLACES } from "./layout";
+import { BLOCKS, CELLAR, ceilingHeight, FURNITURE, INTERIOR, isBehindSecretDoor, VENUE_PLACES } from "./layout";
 import type { Materials } from "./materials";
+import { createPastryShop, type PastryShop } from "./pastry";
 import { createSecretRoom, southPanels } from "./secretRoom";
 import type { Secret } from "@/features/game/secret";
 
@@ -99,6 +100,9 @@ function logWall(
   }
 }
 
+/** Where the floor of the hall opens for the stairs. */
+const WELL: Rect = { left: CELLAR.stairs.left, right: CELLAR.stairs.right, back: INTERIOR.hall.back - 0.3, front: CELLAR.stairs.top };
+
 /** Dark smudges under the furniture and along the walls. */
 function createContactShadows(area: Rect, blocks: Rect[]) {
   const width = area.right - area.left;
@@ -116,6 +120,7 @@ function createContactShadows(area: Rect, blocks: Rect[]) {
     context.strokeStyle = "rgb(0 0 0 / 55%)";
     context.lineWidth = scale * 0.4;
     context.strokeRect(0, 0, w, h);
+    context.clearRect((WELL.left - area.left) * scale, (WELL.back - area.back) * scale, (WELL.right - WELL.left) * scale, (WELL.front - WELL.back) * scale);
   }, (map) => new MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 40);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.set((area.left + area.right) / 2, floor + 0.006, (area.back + area.front) / 2);
@@ -178,6 +183,9 @@ export interface Interior {
   celebrate: (game: Game) => void;
   /** Lit by the lamps, but he also goes out: the world places him. */
   lobo: LoboModel;
+  pastry: PastryShop;
+  /** A material lit by the lamps of the café, for those who walk in. */
+  dress: (color: Color) => MeshStandardMaterial;
   /** Whether the only door is in view. */
   isDoorSeen: (frustum: Frustum) => boolean;
 }
@@ -209,11 +217,14 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
         const to = Math.min(front, z + length);
         z += length;
         if (to - from < 0.05) continue;
-        pieces.board(
-          [step - 0.007, 0.05, to - from - 0.006],
-          [left + step * (i + 0.5), floor - 0.025 + random.range(-0.0015, 0.0015), (from + to) / 2],
-          pick(palette),
-        );
+        const x = left + step * (i + 0.5);
+        const height = floor - 0.025 + random.range(-0.0015, 0.0015);
+        const color = pick(palette);
+        // Boards stop at the edge of the stairwell.
+        const isOverWell = x > WELL.left - step / 2 && x < WELL.right + step / 2 && from < WELL.front && to > WELL.back;
+        for (const [start, end] of isOverWell ? [[from, Math.min(to, WELL.back)], [Math.max(from, WELL.front), to]] : [[from, to]]) {
+          if (end - start >= 0.05) pieces.board([step - 0.007, 0.05, end - start - 0.006], [x, height, (start + end) / 2], color);
+        }
       }
     }
   };
@@ -223,12 +234,17 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   planks({ ...club, right: hall.left }, ["#4a3a3c", "#554345", "#433436"]);
   for (const area of [hall, nook, casino, club]) root.add(createContactShadows(area, BLOCKS));
   // Under the boards, so that no light comes through their joints
-  for (const { left, right, back, front } of [hall, nook, casino, club]) {
-    paint.box({
-      size: [right - left + 0.4, 0.03, front - back + 0.4],
-      position: [(left + right) / 2, floor - 0.065, (back + front) / 2], color: "#1c130d",
-    });
-  }
+  const underside = ({ left, right, back, front }: Rect) => paint.box({
+    size: [right - left, 0.03, front - back],
+    position: [(left + right) / 2, floor - 0.065, (back + front) / 2], color: "#1c130d",
+  });
+  const grown = ({ left, right, back, front }: Rect): Rect => ({ left: left - 0.2, right: right + 0.2, back: back - 0.2, front: front + 0.2 });
+  for (const area of [nook, casino, club]) underside(grown(area));
+  // Around the stairwell
+  const under = grown(hall);
+  underside({ ...under, right: WELL.left });
+  underside({ ...under, left: WELL.right });
+  underside({ ...WELL, back: WELL.front, front: under.front });
 
   // --- Walls of logs ----------------------------------------------------------
   const flat = (z: number) => () => ceilingHeight(z);
@@ -448,20 +464,16 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   menu.rotation.y = Math.PI;
   root.add(menu);
 
-  // Barrels and firewood between the shops
-  const { barrels } = FURNITURE;
-  for (const [x, z] of [[2.25, -14.05], [2.95, -14.1], [2.55, -14.75], [3.3, -14.8]]) {
-    const rings = [[0, 0.25], [0.2, 0.29], [0.42, 0.31], [0.64, 0.29], [0.84, 0.25]];
-    for (let i = 1; i < rings.length; i++) {
-      pieces.can("wood", [x, floor + rings[i - 1][0], z], rings[i][0] - rings[i - 1][0], rings[i - 1][1], rings[i][1], "#7d5638", 18);
-    }
-    for (const [y, radius] of [[0.12, 0.283], [0.68, 0.288]]) metal.tube([new Vector3(x, floor + y, z), new Vector3(x, floor + y + 0.05, z)], radius, radius, 24, "#4a4643");
-  }
-  // Oars crossed on the wall over the barrels
-  for (const side of [-1, 1]) {
-    const x = (barrels.left + barrels.right) / 2;
-    pieces.log([x - side * 0.6, floor + 1.3, hall.back + 0.1], [x + side * 0.5, floor + 2.6, hall.back + 0.1], 0.025, "#b98d5e", 8);
-    pieces.board([0.17, 0.5, 0.025], [x + side * 0.62, floor + 2.75, hall.back + 0.1], "#8a2f22", [0, 0, -side * 0.7]);
+  // The way down to the pastry shop, between both shops
+  const way = (WELL.left + WELL.right) / 2;
+  const signboard = createSign(materials, { text: "GORDA GAMARRA", width: 1.75, height: 0.42, board: "#6d2f3a", ink: "#ffe9c6" });
+  signboard.position.set(way, floor + 2.3, hall.back + 0.13);
+  const arrow = createNeon("tortas ↓", 1, 0.34, "#ff9ab0");
+  arrow.position.set(way, floor + 1.85, hall.back + 0.14);
+  root.add(signboard, arrow);
+  for (const x of [WELL.left + 0.06, WELL.right - 0.06]) {
+    pieces.log([x, floor, WELL.front], [x, floor + 1.05, WELL.front], 0.05, "#8a5f3b", 10);
+    pieces.ball("metal", [x, floor + 1.09, WELL.front], 0.06, "#c9a24a");
   }
 
   // Rug at the entrance and another by the fire
@@ -590,6 +602,10 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
   root.add(hidden.root, hidden.door);
   rooms.add(hidden.root, 0.3);
 
+  const pastry = createPastryShop(wood, reflections);
+  root.add(pastry.root);
+  const skins = new Map<string, MeshStandardMaterial>();
+
   const flicker = (seconds: number, it: Lamp) => {
     it.intensity = 10 + Math.sin(seconds * 9.1) * 0.9 + Math.sin(seconds * 14.7) * 0.7 + Math.sin(seconds * 3.3) * 0.7;
   };
@@ -598,12 +614,22 @@ export function createInterior(renderer: WebGLRenderer, outside: Materials, musi
     spin: casinoModel.spin,
     celebrate: casinoModel.celebrate,
     lobo: createLobo(materials),
+    pastry,
+    dress(color) {
+      const key = color.getHexString();
+      let material = skins.get(key);
+      if (!material) skins.set(key, (material = materials.lit(new MeshStandardMaterial({ color, roughness: 0.75 }))));
+      return material;
+    },
     isDoorSeen: (frustum) => frustum.intersectsBox(doorway),
     update(seconds, delta, frustum, eye, isInside, state, offering) {
       rooms.update(frustum, eye, isInside);
       // Nothing to draw behind a shut door, unless someone is in there.
       hidden.root.visible = state.isOpen || isBehindSecretDoor(eye.x, eye.z);
       hidden.update(seconds, delta, eye, state, offering);
+      // Only seen from the back of the hall, down its stairs.
+      pastry.root.visible = eye.z < -6 && eye.x > club.right;
+      if (pastry.root.visible) pastry.update(seconds, delta, eye);
       fire.uniforms.time.value = seconds;
       flicker(seconds, firelight);
       for (const venue of venues) venue.update?.(seconds, delta);

@@ -4,6 +4,7 @@ import {
   CASINO,
   CLUB,
   FISHMONGER,
+  PASTRY,
   placeVenue,
   TACKLE_SHOP,
   type PlacedVenue,
@@ -56,6 +57,18 @@ export const INTERIOR = {
   secretDoor: { from: -6.05, to: -4.95, height: 2.15 },
 } as const;
 
+/**
+ * The pastry shop, under the ground behind the café. Its stairs go down between
+ * both shops and under the back wall. Upstairs nobody walks over it.
+ */
+export const CELLAR = {
+  floor: -2.1,
+  /** Height of the room. */
+  height: 2.5,
+  stairs: { left: 2, right: 3.6, top: -12.4, bottom: -16.4 },
+  room: { left: -2.4, right: 8.4, back: -23.6, front: -16.4 },
+} as const;
+
 /** The roof of the wings goes down towards the back. */
 export const ceilingHeight = (z: number) => 3.98 + (z + 5.25) * 0.045;
 
@@ -64,6 +77,7 @@ export const VENUE_PLACES = {
   tackle: { plan: TACKLE_SHOP, x: 7.3, z: -12.2 },
   casino: { plan: CASINO, x: 0, z: -5.25, flipped: true },
   club: { plan: CLUB, x: -7.25, z: -10.45 },
+  pastry: { plan: PASTRY, x: 3, z: -21.1 },
 } satisfies Record<string, PlacedVenue>;
 
 const PLACED = Object.values(VENUE_PLACES).map(placeVenue);
@@ -105,7 +119,9 @@ export const LOBO_PATH: [x: number, z: number][] = [
 ];
 
 export const VENUES: Venue[] = [
-  ...PLACED.flatMap(({ uses }) => uses),
+  // The map marks the pastry shop on its stairs.
+  ...PLACED.flatMap(({ uses }) => uses).map((use) =>
+    use.kind === "pastry" ? { ...use, chart: { x: 2.8, z: CELLAR.stairs.top } } : use),
   { kind: "radio", x: RADIO.x, z: RADIO.z, radius: 1.5 },
   { kind: "secretDoor", x: -5.5, z: -5.75, radius: 0.85, look: { x: -5.5, y: 1.3, z: -5.25 } },
   { kind: "wasabi", ...SECRET.wasabi, radius: 1.5 },
@@ -114,8 +130,6 @@ export const VENUES: Venue[] = [
 
 /** Furniture of the hall that does not belong to an establishment. */
 export const FURNITURE = {
-  /** Between both shops. */
-  barrels: { left: 1.9, right: 3.7, back: -15.7, front: -13.6 },
   coffeeBar: { left: 2.75, right: 4.9, back: -6.35, front: -5.25 },
   fireplace: { left: 10.35, right: 11.1, back: -3.95, front: -2.05 },
   tables: [
@@ -158,6 +172,9 @@ export const WALKABLE: (Rect & { height: number })[] = [
   // Hidden room and its doorway
   inset(INTERIOR.secret),
   indoors({ left: -5.8, right: -5.2, back: -5.8, front: -4.7 }),
+  // Stairs down to the pastry shop, and the shop
+  { left: 2.25, right: 3.35, back: CELLAR.room.front - 0.6, front: CELLAR.stairs.top, height: CELLAR.floor },
+  { ...inset(CELLAR.room), height: CELLAR.floor },
 ];
 
 /** Round things that block the way. */
@@ -177,7 +194,6 @@ const CIRCLES = [
 
 /** Rectangular furniture. */
 export const BLOCKS: Rect[] = [
-  FURNITURE.barrels,
   FURNITURE.coffeeBar,
   FURNITURE.fireplace,
   ...PLACED.flatMap(({ blocks }) => blocks),
@@ -192,6 +208,11 @@ const inside = (rect: Rect, x: number, z: number, margin = 0) =>
   x >= rect.left - margin && x <= rect.right + margin &&
   z >= rect.back - margin && z <= rect.front + margin;
 
+/** A wall or a piece of furniture: what flies into it bounces off. */
+export function isSolid(x: number, z: number): boolean {
+  return !canStand(x, z) && (isIndoors(x, z) || insideBuilding(x, z, 0));
+}
+
 export function canStand(x: number, z: number): boolean {
   return (
     WALKABLE.some((rect) => inside(rect, x, z)) &&
@@ -200,7 +221,17 @@ export function canStand(x: number, z: number): boolean {
   );
 }
 
+/** On the stairs or down in the pastry shop. Null anywhere else. */
+function cellarHeight(x: number, z: number): number | null {
+  const { stairs, room, floor } = CELLAR;
+  if (z < stairs.bottom) return z > room.back ? floor : null;
+  if (z > stairs.top || x < stairs.left || x > stairs.right) return null;
+  return INTERIOR.floor + (floor - INTERIOR.floor) * ((stairs.top - z) / (stairs.top - stairs.bottom));
+}
+
 export function floorHeight(x: number, z: number): number {
+  const below = cellarHeight(x, z);
+  if (below !== null) return below;
   const heights = WALKABLE.filter((rect) => inside(rect, x, z)).map(
     (rect) => rect.height,
   );

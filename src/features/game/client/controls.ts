@@ -138,7 +138,9 @@ export class Controls {
     } else if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
       this.keys.add(event.code);
     } else if (event.code === "KeyG") {
-      this.session.smoke();
+      this.session.kick();
+    } else if (event.code === "KeyT") {
+      this.session.giveCake();
     } else if (event.code === "KeyQ") {
       this.session.nextBait();
     } else if (event.code in MOVES || event.code in TURNS) {
